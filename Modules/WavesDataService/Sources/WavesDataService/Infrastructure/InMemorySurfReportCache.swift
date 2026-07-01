@@ -5,12 +5,25 @@ struct SurfReportCacheKey: Hashable, Sendable {
     let roundedLatitudeThousandths: Int
     let roundedLongitudeThousandths: Int
     let horizon: SurfForecastHorizon
+    let localDayStart: Date?
 
-    init(beachID: String?, coordinate: SurfCoordinate, horizon: SurfForecastHorizon) {
+    init(
+        beachID: String?,
+        coordinate: SurfCoordinate,
+        horizon: SurfForecastHorizon,
+        referenceDate: Date,
+        calendar: Calendar = .current
+    ) {
         self.beachID = beachID
         self.roundedLatitudeThousandths = Int((coordinate.latitude * 1_000).rounded())
         self.roundedLongitudeThousandths = Int((coordinate.longitude * 1_000).rounded())
         self.horizon = horizon
+        switch horizon {
+        case .today:
+            self.localDayStart = calendar.startOfDay(for: referenceDate)
+        case .nextHours:
+            self.localDayStart = nil
+        }
     }
 }
 

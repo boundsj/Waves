@@ -152,6 +152,66 @@ struct SurfDataServiceTests {
         #expect(await weather.forecastCallCount == 1)
         #expect(await tide.callCount == 1)
     }
+
+    @Test func todayReportCacheMissesAcrossLocalMidnight() async throws {
+        let calendar = Calendar.current
+        let beforeMidnight = try #require(calendar.date(from: DateComponents(
+            year: 2026,
+            month: 7,
+            day: 1,
+            hour: 23,
+            minute: 56
+        )))
+        let afterMidnight = try #require(calendar.date(byAdding: .minute, value: 6, to: beforeMidnight))
+        let clock = MutableSurfClock(date: beforeMidnight)
+        let marine = FakeMarineProvider(forecast: SurfServiceSamples.marine)
+        let weather = FakeWeatherProvider(forecast: SurfServiceSamples.weather)
+        let tide = FakeTideProvider(report: SurfServiceSamples.tide)
+        let service = SurfServiceSamples.service(
+            marineProvider: marine,
+            weatherProvider: weather,
+            tideProvider: tide,
+            clock: clock
+        )
+
+        _ = try await service.surfReport(for: SurfServiceSamples.beach, horizon: .today)
+        clock.set(afterMidnight)
+        _ = try await service.surfReport(for: SurfServiceSamples.beach, horizon: .today)
+
+        #expect(await marine.forecastCallCount == 2)
+        #expect(await weather.forecastCallCount == 2)
+        #expect(await tide.callCount == 2)
+    }
+
+    @Test func nextHoursReportCacheStillHitsAcrossLocalMidnightWithinTTL() async throws {
+        let calendar = Calendar.current
+        let beforeMidnight = try #require(calendar.date(from: DateComponents(
+            year: 2026,
+            month: 7,
+            day: 1,
+            hour: 23,
+            minute: 56
+        )))
+        let afterMidnight = try #require(calendar.date(byAdding: .minute, value: 6, to: beforeMidnight))
+        let clock = MutableSurfClock(date: beforeMidnight)
+        let marine = FakeMarineProvider(forecast: SurfServiceSamples.marine)
+        let weather = FakeWeatherProvider(forecast: SurfServiceSamples.weather)
+        let tide = FakeTideProvider(report: SurfServiceSamples.tide)
+        let service = SurfServiceSamples.service(
+            marineProvider: marine,
+            weatherProvider: weather,
+            tideProvider: tide,
+            clock: clock
+        )
+
+        _ = try await service.surfReport(for: SurfServiceSamples.beach, horizon: .nextHours(24))
+        clock.set(afterMidnight)
+        _ = try await service.surfReport(for: SurfServiceSamples.beach, horizon: .nextHours(24))
+
+        #expect(await marine.forecastCallCount == 1)
+        #expect(await weather.forecastCallCount == 1)
+        #expect(await tide.callCount == 1)
+    }
 }
 
 private enum SurfServiceSamples {
@@ -211,14 +271,15 @@ private enum SurfServiceSamples {
         beachSearch: FakeBeachSearch = FakeBeachSearch(beaches: [beach]),
         marineProvider: FakeMarineProvider = FakeMarineProvider(forecast: marine),
         weatherProvider: FakeWeatherProvider = FakeWeatherProvider(forecast: weather),
-        tideProvider: FakeTideProvider = FakeTideProvider(report: tide)
+        tideProvider: FakeTideProvider = FakeTideProvider(report: tide),
+        clock: any SurfClock = FixedSurfClock(date: now)
     ) -> SurfDataService {
         SurfDataService(
             beachSearch: beachSearch,
             marineProvider: marineProvider,
             weatherProvider: weatherProvider,
             tideProvider: tideProvider,
-            clock: FixedSurfClock(date: now)
+            clock: clock
         )
     }
 
@@ -276,6 +337,27 @@ private struct FixedSurfClock: SurfClock {
 
     func now() -> Date {
         date
+    }
+}
+
+private final class MutableSurfClock: SurfClock, @unchecked Sendable {
+    private let lock = NSLock()
+    private var date: Date
+
+    init(date: Date) {
+        self.date = date
+    }
+
+    func set(_ date: Date) {
+        lock.withLock {
+            self.date = date
+        }
+    }
+
+    func now() -> Date {
+        lock.withLock {
+            date
+        }
     }
 }
 

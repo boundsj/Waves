@@ -152,7 +152,8 @@ public actor SurfDataService: SurfDataServing {
         let key = SurfReportCacheKey(
             beachID: beachID,
             coordinate: location.coordinate,
-            horizon: normalizedHorizon
+            horizon: normalizedHorizon,
+            referenceDate: now
         )
         let request = SurfForecastRequest(horizon: normalizedHorizon, referenceDate: now)
 
