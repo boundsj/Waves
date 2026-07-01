@@ -79,4 +79,32 @@ struct OpenMeteoMarineClientTests {
         #expect(forecast.timezoneIdentifier == "America/Los_Angeles")
         #expect(forecast.hourly.count == 2)
     }
+
+    @Test func batchMarineForecastRejectsMismatchedResponseCount() async throws {
+        let request = SurfForecastRequest(
+            horizon: .nextHours(6),
+            referenceDate: Date(timeIntervalSince1970: 1_782_932_400)
+        )
+        let coordinates = [
+            SurfCoordinate(latitude: 36.9516, longitude: -122.0269),
+            SurfCoordinate(latitude: 37.7594, longitude: -122.5107),
+        ]
+        let url = try OpenMeteoMarineClient(httpClient: FakeHTTPClient(responses: [:])).url(
+            coordinates: coordinates,
+            request: request
+        )
+        let client = OpenMeteoMarineClient(
+            httpClient: FakeHTTPClient(responses: [
+                url: try fixtureData("open_meteo_marine_santa_cruz"),
+            ])
+        )
+
+        do {
+            _ = try await client.forecasts(coordinates: coordinates, request: request)
+            Issue.record("Expected invalidResponse")
+        } catch SurfDataServiceError.invalidResponse {
+        } catch {
+            Issue.record("Expected invalidResponse, got \(error)")
+        }
+    }
 }

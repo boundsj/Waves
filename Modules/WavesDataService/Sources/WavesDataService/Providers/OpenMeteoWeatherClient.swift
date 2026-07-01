@@ -50,6 +50,9 @@ public struct OpenMeteoWeatherClient: WeatherForecastProviding {
 
         let data = try await httpClient.data(from: try url(coordinates: coordinates, request: request))
         let envelope = try JSONDecoder().decode(OpenMeteoWeatherEnvelope.self, from: data)
+        guard envelope.responses.count == coordinates.count else {
+            throw SurfDataServiceError.invalidResponse
+        }
         let pairs = zip(coordinates, envelope.responses).map { coordinate, response in
             (coordinate, response.toWeatherForecast(filteredBy: request))
         }

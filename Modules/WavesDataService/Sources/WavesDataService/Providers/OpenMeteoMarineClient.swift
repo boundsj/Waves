@@ -41,6 +41,9 @@ public struct OpenMeteoMarineClient: MarineForecastProviding {
 
         let data = try await httpClient.data(from: try url(coordinates: coordinates, request: request))
         let envelope = try JSONDecoder().decode(OpenMeteoMarineEnvelope.self, from: data)
+        guard envelope.responses.count == coordinates.count else {
+            throw SurfDataServiceError.invalidResponse
+        }
         let pairs = try zip(coordinates, envelope.responses).map { coordinate, response in
             (coordinate, try response.toMarineForecast(filteredBy: request))
         }
