@@ -157,7 +157,7 @@ public actor SurfDataService: SurfDataServing {
         )
         let request = SurfForecastRequest(horizon: normalizedHorizon, referenceDate: now)
 
-        return try await reportCache.value(for: key, now: now) { [self] in
+        let cachedReport = try await reportCache.value(for: key, now: now) { [self] in
             try await buildSurfReport(
                 location: location,
                 beachSource: beachSource,
@@ -165,6 +165,7 @@ public actor SurfDataService: SurfDataServing {
                 fetchedAt: now
             )
         }
+        return report(cachedReport, replacingLocation: location)
     }
 
     private func buildSurfReport(
@@ -278,6 +279,23 @@ public actor SurfDataService: SurfDataServing {
             attribution.append(.mapKit)
         }
         return attribution
+    }
+
+    private func report(
+        _ report: SurfReport,
+        replacingLocation location: SurfReportLocation
+    ) -> SurfReport {
+        SurfReport(
+            location: location,
+            fetchedAt: report.fetchedAt,
+            current: report.current,
+            hourly: report.hourly,
+            score: report.score,
+            bestWindow: report.bestWindow,
+            tide: report.tide,
+            attribution: report.attribution,
+            dataWarnings: report.dataWarnings
+        )
     }
 
     private func warnings(

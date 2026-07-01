@@ -212,6 +212,38 @@ struct SurfDataServiceTests {
         #expect(await weather.forecastCallCount == 1)
         #expect(await tide.callCount == 1)
     }
+
+    @Test func coordinateCacheHitKeepsCallerLocation() async throws {
+        let marine = FakeMarineProvider(forecast: SurfServiceSamples.marine)
+        let weather = FakeWeatherProvider(forecast: SurfServiceSamples.weather)
+        let tide = FakeTideProvider(report: SurfServiceSamples.tide)
+        let service = SurfServiceSamples.service(
+            marineProvider: marine,
+            weatherProvider: weather,
+            tideProvider: tide
+        )
+        let firstCoordinate = SurfCoordinate(latitude: 37.75940, longitude: -122.51070)
+        let secondCoordinate = SurfCoordinate(latitude: 37.75949, longitude: -122.51061)
+
+        let first = try await service.surfReport(
+            at: firstCoordinate,
+            named: "The Hook",
+            horizon: .nextHours(24)
+        )
+        let second = try await service.surfReport(
+            at: secondCoordinate,
+            named: "Pleasure Point",
+            horizon: .nextHours(24)
+        )
+
+        #expect(first.location.name == "The Hook")
+        #expect(first.location.coordinate == firstCoordinate)
+        #expect(second.location.name == "Pleasure Point")
+        #expect(second.location.coordinate == secondCoordinate)
+        #expect(await marine.forecastCallCount == 1)
+        #expect(await weather.forecastCallCount == 1)
+        #expect(await tide.callCount == 1)
+    }
 }
 
 private enum SurfServiceSamples {
