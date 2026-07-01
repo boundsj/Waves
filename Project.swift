@@ -9,6 +9,7 @@ let deploymentTargets: DeploymentTargets = .multiplatform(
 
 let baseAppSettings: SettingsDictionary = [
     "CODE_SIGN_STYLE": "Automatic",
+    "CODE_SIGN_ENTITLEMENTS[sdk=macosx*]": "Waves/Waves.entitlements",
     "CURRENT_PROJECT_VERSION": "1",
     "ENABLE_APP_SANDBOX": "YES",
     "ENABLE_PREVIEWS": "YES",
