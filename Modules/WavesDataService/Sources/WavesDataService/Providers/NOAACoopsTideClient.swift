@@ -73,8 +73,8 @@ public actor NOAACoopsTideClient: TideProviding {
         components.host = "api.tidesandcurrents.noaa.gov"
         components.path = "/api/prod/datagetter"
         components.queryItems = [
-            URLQueryItem(name: "begin_date", value: Self.noaaDateString(date)),
-            URLQueryItem(name: "range", value: "48"),
+            URLQueryItem(name: "begin_date", value: Self.noaaDateString(Self.noaaWindowStartDate(for: date))),
+            URLQueryItem(name: "range", value: "72"),
             URLQueryItem(name: "station", value: stationID),
             URLQueryItem(name: "product", value: "predictions"),
             URLQueryItem(name: "datum", value: "MLLW"),
@@ -180,6 +180,10 @@ public actor NOAACoopsTideClient: TideProviding {
         formatter.timeZone = TimeZone(secondsFromGMT: 0)!
         formatter.dateFormat = "yyyyMMdd"
         return formatter.string(from: date)
+    }
+
+    private nonisolated static func noaaWindowStartDate(for date: Date) -> Date {
+        date.addingTimeInterval(-86_400)
     }
 }
 

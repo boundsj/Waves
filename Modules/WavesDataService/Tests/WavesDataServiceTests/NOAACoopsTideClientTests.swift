@@ -25,8 +25,8 @@ struct NOAACoopsTideClientTests {
         #expect(events.queryItems?.first { $0.name == "product" }?.value == "predictions")
         #expect(events.queryItems?.first { $0.name == "time_zone" }?.value == "gmt")
         #expect(events.queryItems?.first { $0.name == "interval" }?.value == "hilo")
-        #expect(events.queryItems?.first { $0.name == "begin_date" }?.value == "20260701")
-        #expect(events.queryItems?.first { $0.name == "range" }?.value == "48")
+        #expect(events.queryItems?.first { $0.name == "begin_date" }?.value == "20260630")
+        #expect(events.queryItems?.first { $0.name == "range" }?.value == "72")
         #expect(readings.queryItems?.first { $0.name == "interval" }?.value == "h")
     }
 
