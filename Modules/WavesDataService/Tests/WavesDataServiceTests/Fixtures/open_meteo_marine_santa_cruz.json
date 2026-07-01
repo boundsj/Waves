@@ -1,0 +1,53 @@
+{
+  "latitude": 36.958336,
+  "longitude": -122.04166,
+  "utc_offset_seconds": -25200,
+  "timezone": "America/Los_Angeles",
+  "current_units": {
+    "time": "unixtime",
+    "interval": "seconds",
+    "wave_height": "ft",
+    "wave_direction": "deg",
+    "wave_period": "s",
+    "swell_wave_height": "ft",
+    "swell_wave_direction": "deg",
+    "swell_wave_period": "s",
+    "wind_wave_height": "ft",
+    "wind_wave_direction": "deg",
+    "wind_wave_period": "s",
+    "sea_surface_temperature": "degC",
+    "ocean_current_velocity": "km/h",
+    "ocean_current_direction": "deg"
+  },
+  "current": {
+    "time": 1782935100,
+    "interval": 900,
+    "wave_height": 5.774,
+    "wave_direction": 289,
+    "wave_period": 9.45,
+    "swell_wave_height": 5.315,
+    "swell_wave_direction": 297,
+    "swell_wave_period": 7.0,
+    "wind_wave_height": 0.262,
+    "wind_wave_direction": 247,
+    "wind_wave_period": 0.75,
+    "sea_surface_temperature": 15.5,
+    "ocean_current_velocity": 0.3,
+    "ocean_current_direction": 315
+  },
+  "hourly": {
+    "time": [1782932400, 1782936000],
+    "wave_height": [5.774, 5.709],
+    "wave_direction": [289, 288],
+    "wave_period": [9.50, 9.45],
+    "swell_wave_height": [5.381, 5.249],
+    "swell_wave_direction": [297, 297],
+    "swell_wave_period": [7.0, 7.0],
+    "wind_wave_height": [0.131, 0.328],
+    "wind_wave_direction": [248, 246],
+    "wind_wave_period": [0.45, 1.10],
+    "sea_surface_temperature": [15.5, 15.5],
+    "ocean_current_velocity": [0.3, 0.2],
+    "ocean_current_direction": [315, 270]
+  }
+}
