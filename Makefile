@@ -6,10 +6,14 @@ CONFIGURATION ?= Debug
 #   make build DESTINATION='generic/platform=iOS Simulator'
 #   make test  DESTINATION='platform=iOS Simulator,name=iPhone 17 Pro'
 DESTINATION ?= platform=macOS
-# Xcode used by `make open`. Beta and release Xcode share a bundle id, so open
-# targets the app by path (-a) rather than by bundle id (-b). Override for release:
-#   make open XCODE=/Applications/Xcode.app
+# Xcode used across the workflow (open, build, test, and tuist). Defaults to the
+# beta while Xcode 27 is pre-release; point it at /Applications/Xcode.app once 27
+# ships. Override per run, e.g. make build XCODE=/Applications/Xcode.app
+# (Beta and release share a bundle id, so `open` targets the app by path with -a,
+# not by bundle id with -b.)
 XCODE ?= /Applications/Xcode-beta.app
+# Route xcodebuild (build/test) and tuist through the selected Xcode's toolchain.
+export DEVELOPER_DIR := $(XCODE)/Contents/Developer
 
 .DEFAULT_GOAL := help
 .PHONY: help install generate open edit clean build test
