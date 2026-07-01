@@ -17,13 +17,22 @@ public actor NOAACoopsTideClient: TideProviding {
     public func tideReport(coordinate: SurfCoordinate, date: Date) async throws -> TideReport? {
         let stations = try await stations()
         let selector = NOAAStationSelector(stations: stations)
+        var lastStationError: (any Error)?
         for station in selector.stationsByDistance(
             from: coordinate,
             maximumDistanceMeters: maximumStationDistanceMeters
         ) {
-            if let report = try await tideReport(station: station, date: date) {
-                return report
+            do {
+                if let report = try await tideReport(station: station, date: date) {
+                    return report
+                }
+            } catch {
+                lastStationError = error
             }
+        }
+
+        if let lastStationError {
+            throw lastStationError
         }
 
         return nil

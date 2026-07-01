@@ -96,6 +96,36 @@ struct NOAACoopsTideClientTests {
         #expect(report?.current?.heightFeet == 4.95)
     }
 
+    @Test func skipsNearestStationWhenHourlyTransportFails() async throws {
+        let queryDate = Date(timeIntervalSince1970: 1_782_941_400)
+        let urlBuilder = NOAACoopsTideClient(httpClient: FakeHTTPClient(responses: [:]))
+        let sanFranciscoEventsURL = try urlBuilder.predictionsURL(
+            stationID: "9414290",
+            interval: .highLow,
+            date: queryDate
+        )
+        let sanFranciscoReadingsURL = try urlBuilder.predictionsURL(
+            stationID: "9414290",
+            interval: .hourly,
+            date: queryDate
+        )
+        let client = NOAACoopsTideClient(
+            httpClient: FakeHTTPClient(responses: [
+                urlBuilder.stationsURL(): try fixtureData("noaa_coops_stations_with_subordinate"),
+                sanFranciscoEventsURL: try fixtureData("noaa_coops_tide_events"),
+                sanFranciscoReadingsURL: try fixtureData("noaa_coops_tide_readings"),
+            ])
+        )
+
+        let report = try await client.tideReport(
+            coordinate: SurfCoordinate(latitude: 36.9516, longitude: -122.0269),
+            date: queryDate
+        )
+
+        #expect(report?.stationID == "9414290")
+        #expect(report?.current?.heightFeet == 4.95)
+    }
+
     @Test func exactHourlyReadingStillUsesNeighboringTrend() async throws {
         let queryDate = Date(timeIntervalSince1970: 1_782_939_600) // 2026-07-01 21:00:00 GMT
         let urlBuilder = NOAACoopsTideClient(httpClient: FakeHTTPClient(responses: [:]))
