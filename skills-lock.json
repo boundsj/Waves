@@ -13,6 +13,12 @@
       "skillPath": "skills/migrate/SKILL.md",
       "computedHash": "458f8047ce1b93820c9d27d2267750904cd0384fd5a0e7f5b0f1079dbe9d19a9"
     },
+    "swift-concurrency": {
+      "source": "avdlee/swift-concurrency-agent-skill",
+      "sourceType": "github",
+      "skillPath": "swift-concurrency/SKILL.md",
+      "computedHash": "5e1f6433159038c49135028eeeea3a7b9a0a6001c8a4cc8227e391caf35cd985"
+    },
     "using-tuist-generated-projects": {
       "source": "tuist/agent-skills",
       "sourceType": "github",
