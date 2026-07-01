@@ -21,10 +21,15 @@ public actor NOAACoopsTideClient: TideProviding {
         let stations = try await stations()
         let selector = NOAAStationSelector(stations: stations)
         var lastStationError: (any Error)?
-        for station in selector.stationsByDistance(
+        let candidateStations = selector.stationsByDistance(
             from: coordinate,
             maximumDistanceMeters: maximumStationDistanceMeters
-        ).prefix(maximumStationAttempts) {
+        )
+        guard candidateStations.isEmpty == false else {
+            throw SurfDataServiceError.noaaStationTooFar
+        }
+
+        for station in candidateStations.prefix(maximumStationAttempts) {
             do {
                 if let report = try await tideReport(station: station, date: date) {
                     return report

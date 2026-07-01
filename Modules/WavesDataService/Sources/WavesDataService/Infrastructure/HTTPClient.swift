@@ -29,4 +29,5 @@ public enum SurfDataServiceError: Error, Equatable {
     case invalidURL
     case dateParsingFailed(String)
     case missingRequiredField(String)
+    case noaaStationTooFar
 }

@@ -53,6 +53,7 @@ struct SurfDataServiceTests {
         #expect(report.tide?.events.count == 2)
         #expect(report.attribution.contains(.openMeteo))
         #expect(report.attribution.contains(.noaaCoops))
+        #expect(report.attribution.contains(.mapKit))
         #expect(report.dataWarnings.contains(.lowConfidenceSurfScore))
     }
 
@@ -76,6 +77,8 @@ struct SurfDataServiceTests {
         #expect(summaries[0].waveHeightRange?.minFeet == 3.6)
         #expect(summaries[0].waveHeightRange?.maxFeet == 4.8)
         #expect(summaries[0].score.value > 0)
+        #expect(summaries[0].attribution.contains(.openMeteo))
+        #expect(summaries[0].attribution.contains(.mapKit))
         #expect(summaries[0].dataWarnings.contains(.lowConfidenceSurfScore))
         #expect(await marine.forecastCallCount == 0)
         #expect(await marine.forecastsCallCount == 1)
@@ -96,6 +99,35 @@ struct SurfDataServiceTests {
         #expect(report.tide == nil)
         #expect(report.dataWarnings.contains(.tideUnavailable))
         #expect(report.current.wave?.heightFeet == 4.2)
+    }
+
+    @Test func noaaStationTooFarAddsSpecificWarningWithoutFailingReport() async throws {
+        let tide = FakeTideProvider(error: SurfDataServiceError.noaaStationTooFar)
+        let service = SurfServiceSamples.service(tideProvider: tide)
+
+        let report = try await service.surfReport(
+            for: SurfServiceSamples.beach,
+            horizon: .nextHours(24)
+        )
+
+        #expect(report.tide == nil)
+        #expect(report.dataWarnings.contains(.tideUnavailable))
+        #expect(report.dataWarnings.contains(.noaaStationTooFar))
+        #expect(report.current.wave?.heightFeet == 4.2)
+    }
+
+    @Test func manualCoordinateReportDoesNotIncludeMapKitAttribution() async throws {
+        let service = SurfServiceSamples.service()
+
+        let report = try await service.surfReport(
+            at: SurfServiceSamples.coordinate,
+            named: "Dropped Pin",
+            horizon: .nextHours(24)
+        )
+
+        #expect(report.attribution.contains(.openMeteo))
+        #expect(report.attribution.contains(.noaaCoops))
+        #expect(report.attribution.contains(.mapKit) == false)
     }
 
     @Test func reportCacheCoalescesDuplicateCalls() async throws {

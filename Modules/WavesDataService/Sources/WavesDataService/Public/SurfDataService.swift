@@ -110,8 +110,8 @@ public actor SurfDataService: SurfDataServing {
                 current: current,
                 waveHeightRange: waveHeightRange(from: hourly),
                 score: score,
-                attribution: [.openMeteo],
-                dataWarnings: warnings(score: score, tideUnavailable: false)
+                attribution: attribution(tide: nil, beachSource: beach.source),
+                dataWarnings: warnings(score: score, additionalWarnings: [])
             )
         }
     }
@@ -123,6 +123,7 @@ public actor SurfDataService: SurfDataServing {
         try await cachedSurfReport(
             beachID: beach.id,
             location: SurfReportLocation(name: beach.name, coordinate: beach.coordinate),
+            beachSource: beach.source,
             horizon: horizon
         )
     }
@@ -135,6 +136,7 @@ public actor SurfDataService: SurfDataServing {
         try await cachedSurfReport(
             beachID: nil,
             location: SurfReportLocation(name: displayName, coordinate: coordinate),
+            beachSource: .manualCoordinate,
             horizon: horizon
         )
     }
@@ -142,6 +144,7 @@ public actor SurfDataService: SurfDataServing {
     private func cachedSurfReport(
         beachID: String?,
         location: SurfReportLocation,
+        beachSource: BeachSource,
         horizon: SurfForecastHorizon
     ) async throws -> SurfReport {
         let now = clock.now()
@@ -156,6 +159,7 @@ public actor SurfDataService: SurfDataServing {
         return try await reportCache.value(for: key, now: now) { [self] in
             try await buildSurfReport(
                 location: location,
+                beachSource: beachSource,
                 request: request,
                 fetchedAt: now
             )
@@ -164,6 +168,7 @@ public actor SurfDataService: SurfDataServing {
 
     private func buildSurfReport(
         location: SurfReportLocation,
+        beachSource: BeachSource,
         request: SurfForecastRequest,
         fetchedAt: Date
     ) async throws -> SurfReport {
@@ -175,7 +180,6 @@ public actor SurfDataService: SurfDataServing {
         let hourly = mergedHourly(marine: marineForecast.hourly, weather: weatherForecast.hourly)
         let current = merged(marine: marineForecast.current, weather: weatherForecast.current)
         let score = scoreProvider.score(conditions: current)
-        let tideUnavailable = tideResult.unavailable
 
         return SurfReport(
             location: location,
@@ -185,20 +189,22 @@ public actor SurfDataService: SurfDataServing {
             score: score,
             bestWindow: scoreProvider.bestWindow(from: hourly),
             tide: tideResult.report,
-            attribution: tideResult.report == nil ? [.openMeteo] : [.openMeteo, .noaaCoops],
-            dataWarnings: warnings(score: score, tideUnavailable: tideUnavailable)
+            attribution: attribution(tide: tideResult.report, beachSource: beachSource),
+            dataWarnings: warnings(score: score, additionalWarnings: tideResult.warnings)
         )
     }
 
     private func optionalTideReport(
         coordinate: SurfCoordinate,
         date: Date
-    ) async -> (report: TideReport?, unavailable: Bool) {
+    ) async -> (report: TideReport?, warnings: [SurfDataWarning]) {
         do {
             let report = try await tideProvider.tideReport(coordinate: coordinate, date: date)
-            return (report, report == nil)
+            return (report, report == nil ? [.tideUnavailable] : [])
+        } catch SurfDataServiceError.noaaStationTooFar {
+            return (nil, [.tideUnavailable, .noaaStationTooFar])
         } catch {
-            return (nil, true)
+            return (nil, [.tideUnavailable])
         }
     }
 
@@ -262,13 +268,27 @@ public actor SurfDataService: SurfDataServing {
         return WaveHeightRange(minFeet: min, maxFeet: max)
     }
 
-    private func warnings(score: SurfScore, tideUnavailable: Bool) -> [SurfDataWarning] {
+    private func attribution(tide: TideReport?, beachSource: BeachSource) -> [DataAttribution] {
+        var attribution: [DataAttribution] = [.openMeteo]
+        if tide != nil {
+            attribution.append(.noaaCoops)
+        }
+        if beachSource == .mapKit {
+            attribution.append(.mapKit)
+        }
+        return attribution
+    }
+
+    private func warnings(
+        score: SurfScore,
+        additionalWarnings: [SurfDataWarning]
+    ) -> [SurfDataWarning] {
         var warnings: [SurfDataWarning] = []
         if score.confidence == .low {
             warnings.append(.lowConfidenceSurfScore)
         }
-        if tideUnavailable {
-            warnings.append(.tideUnavailable)
+        for warning in additionalWarnings where warnings.contains(warning) == false {
+            warnings.append(warning)
         }
         return warnings
     }

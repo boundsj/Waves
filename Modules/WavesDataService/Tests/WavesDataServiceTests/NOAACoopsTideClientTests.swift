@@ -12,6 +12,28 @@ struct NOAACoopsTideClientTests {
         #expect(selector.nearestStation(to: santaCruz, maximumDistanceMeters: 10_000) == nil)
     }
 
+    @Test func throwsNoaaStationTooFarWhenNoStationIsWithinMaximumDistance() async throws {
+        let queryDate = Date(timeIntervalSince1970: 1_782_941_400)
+        let urlBuilder = NOAACoopsTideClient(httpClient: FakeHTTPClient(responses: [:]))
+        let client = NOAACoopsTideClient(
+            httpClient: FakeHTTPClient(responses: [
+                urlBuilder.stationsURL(): try fixtureData("noaa_coops_stations"),
+            ]),
+            maximumStationDistanceMeters: 10_000
+        )
+
+        do {
+            _ = try await client.tideReport(
+                coordinate: SurfCoordinate(latitude: 36.9516, longitude: -122.0269),
+                date: queryDate
+            )
+            Issue.record("Expected noaaStationTooFar")
+        } catch SurfDataServiceError.noaaStationTooFar {
+        } catch {
+            Issue.record("Expected noaaStationTooFar, got \(error)")
+        }
+    }
+
     @Test func buildsExpectedNOAAURLs() throws {
         let client = NOAACoopsTideClient(httpClient: FakeHTTPClient(responses: [:]))
         let queryDate = Date(timeIntervalSince1970: 1_782_941_400)
