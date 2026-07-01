@@ -6,6 +6,10 @@ CONFIGURATION ?= Debug
 #   make build DESTINATION='generic/platform=iOS Simulator'
 #   make test  DESTINATION='platform=iOS Simulator,name=iPhone 17 Pro'
 DESTINATION ?= platform=macOS
+# Xcode used by `make open`. Beta and release Xcode share a bundle id, so open
+# targets the app by path (-a) rather than by bundle id (-b). Override for release:
+#   make open XCODE=/Applications/Xcode.app
+XCODE ?= /Applications/Xcode-beta.app
 
 .DEFAULT_GOAL := help
 .PHONY: help install generate open edit clean build test
@@ -21,7 +25,7 @@ generate: ## Generate the Xcode project/workspace (without opening Xcode)
 
 open: ## Open the workspace in Xcode (generating it first if missing)
 	@test -d $(WORKSPACE) || tuist generate --no-open
-	open $(WORKSPACE)
+	open -a "$(XCODE)" $(WORKSPACE)
 
 edit: ## Edit the Tuist manifests in a temporary Xcode project
 	tuist edit
