@@ -40,15 +40,13 @@ public actor NOAACoopsTideClient: TideProviding {
             return nil
         }
 
-        let eventsData = try? await httpClient.data(
+        let eventsData = try await httpClient.data(
             from: try predictionsURL(stationID: station.id, interval: .highLow, date: date)
         )
-        let events = (try? eventsData.map {
-            try NOAAPredictionsResponse
-                .decode(from: $0)
-                .events()
-                .sorted { $0.time < $1.time }
-        }) ?? []
+        let events = try NOAAPredictionsResponse
+            .decode(from: eventsData)
+            .events()
+            .sorted { $0.time < $1.time }
 
         return TideReport(
             stationID: station.id,

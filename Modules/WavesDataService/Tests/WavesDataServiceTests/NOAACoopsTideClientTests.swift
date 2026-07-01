@@ -124,6 +124,32 @@ struct NOAACoopsTideClientTests {
         #expect(report?.current?.trend == .rising)
     }
 
+    @Test func throwsWhenHighLowEventsFail() async throws {
+        let queryDate = Date(timeIntervalSince1970: 1_782_941_400)
+        let urlBuilder = NOAACoopsTideClient(httpClient: FakeHTTPClient(responses: [:]))
+        let client = NOAACoopsTideClient(
+            httpClient: FakeHTTPClient(responses: [
+                urlBuilder.stationsURL(): try fixtureData("noaa_coops_stations"),
+                try urlBuilder.predictionsURL(
+                    stationID: "9414290",
+                    interval: .hourly,
+                    date: queryDate
+                ): try fixtureData("noaa_coops_tide_readings"),
+            ])
+        )
+
+        do {
+            _ = try await client.tideReport(
+                coordinate: SurfCoordinate(latitude: 36.9516, longitude: -122.0269),
+                date: queryDate
+            )
+            Issue.record("Expected high/low event transport error")
+        } catch SurfDataServiceError.httpStatus(404) {
+        } catch {
+            Issue.record("Expected httpStatus(404), got \(error)")
+        }
+    }
+
     @Test func throwsHourlyTransportFailures() async throws {
         let queryDate = Date(timeIntervalSince1970: 1_782_941_400)
         let urlBuilder = NOAACoopsTideClient(httpClient: FakeHTTPClient(responses: [:]))
