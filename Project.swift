@@ -7,6 +7,10 @@ let deploymentTargets: DeploymentTargets = .multiplatform(
     visionOS: "27.0"
 )
 
+let swiftLanguageSettings: SettingsDictionary = [
+    "SWIFT_VERSION": "6.0",
+]
+
 let baseAppSettings: SettingsDictionary = [
     "CODE_SIGN_STYLE": "Automatic",
     "CODE_SIGN_ENTITLEMENTS[sdk=macosx*]": "Waves/Waves.entitlements",
@@ -42,6 +46,7 @@ let serviceSettings: SettingsDictionary = [
 let project = Project(
     name: "Waves",
     settings: .settings(
+        base: swiftLanguageSettings,
         configurations: [
             .debug(name: "Debug", xcconfig: "Config/Debug.xcconfig"),
             .release(name: "Release", xcconfig: "Config/Release.xcconfig"),
