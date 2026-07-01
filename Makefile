@@ -34,6 +34,6 @@ build: ## Build with xcodebuild (override DESTINATION / CONFIGURATION as needed)
 	@test -d $(WORKSPACE) || tuist generate --no-open
 	xcodebuild build -workspace $(WORKSPACE) -scheme $(SCHEME) -configuration $(CONFIGURATION) -destination '$(DESTINATION)'
 
-test: ## Test with xcodebuild (requires a test target; see project docs)
+test: ## Run unit tests with xcodebuild (override DESTINATION as needed)
 	@test -d $(WORKSPACE) || tuist generate --no-open
 	xcodebuild test -workspace $(WORKSPACE) -scheme $(SCHEME) -configuration $(CONFIGURATION) -destination '$(DESTINATION)'

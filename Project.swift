@@ -41,6 +41,15 @@ let project = Project(
                 "SWIFT_DEFAULT_ACTOR_ISOLATION": "MainActor",
                 "SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY": "YES",
             ])
+        ),
+        .target(
+            name: "WavesTests",
+            destinations: [.iPhone, .iPad, .mac, .appleVision],
+            product: .unitTests,
+            bundleId: "devplaceholder.$(PROJECT_UNIQUE_VALUE:identifier).$(PRODUCT_NAME:identifier)",
+            deploymentTargets: .multiplatform(iOS: "27.0", macOS: "26.5.1", visionOS: "27.0"),
+            sources: ["WavesTests/**"],
+            dependencies: [.target(name: "Waves")]
         )
     ]
 )
