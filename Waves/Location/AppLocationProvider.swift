@@ -4,8 +4,29 @@ import Foundation
 import WavesDataService
 
 @MainActor
-final class AppLocationProvider: NSObject, ObservableObject {
+protocol SurfLocationProviding: AnyObject {
+    var searchCoordinate: SurfCoordinate? { get }
+    var coordinateUpdates: AnyPublisher<SurfCoordinate?, Never> { get }
+
+    func requestOnAppStart()
+}
+
+@MainActor
+final class AppLocationProvider: NSObject, ObservableObject, SurfLocationProviding {
     static let santaCruzFallback = SurfCoordinate(latitude: 36.9741, longitude: -122.0308)
+
+    static var previewSantaCruz: AppLocationProvider {
+        let provider = AppLocationProvider()
+        provider.coordinate = santaCruzFallback
+        return provider
+    }
+
+    static var unavailablePreview: AppLocationProvider {
+        let provider = AppLocationProvider()
+        provider.isUsingFallback = true
+        provider.coordinate = santaCruzFallback
+        return provider
+    }
 
     @Published private(set) var coordinate: SurfCoordinate?
     @Published private(set) var authorizationStatus: CLAuthorizationStatus
@@ -20,6 +41,10 @@ final class AppLocationProvider: NSObject, ObservableObject {
 
     var searchCoordinate: SurfCoordinate? {
         coordinate ?? (isUsingFallback ? fallback : nil)
+    }
+
+    var coordinateUpdates: AnyPublisher<SurfCoordinate?, Never> {
+        $coordinate.eraseToAnyPublisher()
     }
 
     init(
