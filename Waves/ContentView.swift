@@ -3,9 +3,14 @@ import Playgrounds
 import WavesDataService
 
 @main struct MyApp: App {
+    @StateObject private var locationProvider = AppLocationProvider()
+
     var body: some Scene {
         WindowGroup {
-            ContentView()
+            ContentView(locationProvider: locationProvider)
+                .task {
+                    locationProvider.requestOnAppStart()
+                }
         }
     }
 }
@@ -21,6 +26,7 @@ struct ContentView: View {
     )
 
     private let service: any SurfDataServing
+    @ObservedObject private var locationProvider: AppLocationProvider
     @State private var selectedBeach = Self.oceanBeach
     @State private var beaches: [BeachSummary] = []
     @State private var summaries: [SurfSummary] = []
@@ -29,8 +35,12 @@ struct ContentView: View {
     @State private var errorMessage: String?
     @State private var isLoading = false
 
-    init(service: any SurfDataServing = SurfDataService()) {
+    init(
+        service: any SurfDataServing = SurfDataService(),
+        locationProvider: AppLocationProvider = AppLocationProvider()
+    ) {
         self.service = service
+        self._locationProvider = ObservedObject(wrappedValue: locationProvider)
     }
 
     var body: some View {
@@ -90,6 +100,7 @@ struct ContentView: View {
                 Label("Nearby", systemImage: "map")
             }
             .buttonStyle(.borderedProminent)
+            .disabled(locationProvider.searchCoordinate == nil)
 
             Button {
                 Task { await loadReport(for: selectedBeach) }
@@ -241,8 +252,14 @@ struct ContentView: View {
         defer { isLoading = false }
 
         do {
+            guard let center = locationProvider.searchCoordinate else {
+                status = "Finding your location"
+                locationProvider.requestOnAppStart()
+                return
+            }
+
             let found = try await service.nearbyBeaches(
-                near: Self.oceanBeach.coordinate,
+                near: center,
                 radiusMeters: 25_000,
                 limit: 8
             )
