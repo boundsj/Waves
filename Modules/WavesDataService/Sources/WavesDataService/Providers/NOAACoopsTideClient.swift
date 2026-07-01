@@ -4,14 +4,17 @@ import Foundation
 public actor NOAACoopsTideClient: TideProviding {
     private let httpClient: any HTTPClient
     private let maximumStationDistanceMeters: Double
+    private let maximumStationAttempts: Int
     private var cachedStations: [NOAAStation]?
 
     public init(
         httpClient: any HTTPClient = URLSessionHTTPClient(),
-        maximumStationDistanceMeters: Double = 150_000
+        maximumStationDistanceMeters: Double = 150_000,
+        maximumStationAttempts: Int = 3
     ) {
         self.httpClient = httpClient
         self.maximumStationDistanceMeters = maximumStationDistanceMeters
+        self.maximumStationAttempts = max(maximumStationAttempts, 1)
     }
 
     public func tideReport(coordinate: SurfCoordinate, date: Date) async throws -> TideReport? {
@@ -21,7 +24,7 @@ public actor NOAACoopsTideClient: TideProviding {
         for station in selector.stationsByDistance(
             from: coordinate,
             maximumDistanceMeters: maximumStationDistanceMeters
-        ) {
+        ).prefix(maximumStationAttempts) {
             do {
                 if let report = try await tideReport(station: station, date: date) {
                     return report

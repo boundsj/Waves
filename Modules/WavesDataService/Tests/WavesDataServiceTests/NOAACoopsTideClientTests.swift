@@ -200,4 +200,78 @@ struct NOAACoopsTideClientTests {
             Issue.record("Expected httpStatus(404), got \(error)")
         }
     }
+
+    @Test func capsStationFallbackAttempts() async throws {
+        let queryDate = Date(timeIntervalSince1970: 1_782_941_400)
+        let urlBuilder = NOAACoopsTideClient(httpClient: FakeHTTPClient(responses: [:]))
+        let recordingHTTPClient = RecordingHTTPClient(responses: [
+            urlBuilder.stationsURL(): Self.manyNearbyStationsData(),
+        ])
+        let client = NOAACoopsTideClient(
+            httpClient: recordingHTTPClient,
+            maximumStationAttempts: 3
+        )
+
+        do {
+            _ = try await client.tideReport(
+                coordinate: SurfCoordinate(latitude: 36.9516, longitude: -122.0269),
+                date: queryDate
+            )
+            Issue.record("Expected transport error")
+        } catch SurfDataServiceError.httpStatus(404) {
+        } catch {
+            Issue.record("Expected httpStatus(404), got \(error)")
+        }
+
+        let attemptedStationIDs = await recordingHTTPClient.requestedURLs().compactMap { url -> String? in
+            guard
+                let components = URLComponents(url: url, resolvingAgainstBaseURL: false),
+                components.queryItems?.first(where: { $0.name == "product" })?.value == "predictions",
+                components.queryItems?.first(where: { $0.name == "interval" })?.value == "h"
+            else {
+                return nil
+            }
+            return components.queryItems?.first(where: { $0.name == "station" })?.value
+        }
+
+        #expect(attemptedStationIDs == ["9413001", "9413002", "9413003"])
+    }
+
+    private static func manyNearbyStationsData() -> Data {
+        Data(
+            #"""
+            {
+              "count": 5,
+              "stations": [
+                { "id": "9413001", "name": "Nearest One", "lat": "36.9520", "lng": "-122.0270" },
+                { "id": "9413002", "name": "Nearest Two", "lat": "36.9600", "lng": "-122.0200" },
+                { "id": "9413003", "name": "Nearest Three", "lat": "37.0000", "lng": "-122.0000" },
+                { "id": "9413004", "name": "Nearest Four", "lat": "37.1000", "lng": "-122.1000" },
+                { "id": "9413005", "name": "Nearest Five", "lat": "37.2000", "lng": "-122.2000" }
+              ]
+            }
+            """#.utf8
+        )
+    }
+}
+
+private actor RecordingHTTPClient: HTTPClient {
+    private let responses: [URL: Data]
+    private var urls: [URL] = []
+
+    init(responses: [URL: Data]) {
+        self.responses = responses
+    }
+
+    func data(from url: URL) async throws -> Data {
+        urls.append(url)
+        guard let data = responses[url] else {
+            throw SurfDataServiceError.httpStatus(404)
+        }
+        return data
+    }
+
+    func requestedURLs() -> [URL] {
+        urls
+    }
 }
