@@ -588,30 +588,48 @@ private struct DetailSkeleton: View {
     }
 }
 
+enum ScoreRingLayout {
+    static let controlDiameter: CGFloat = 96
+    static let ringDiameter: CGFloat = 96
+    static let strokeWidth: CGFloat = 9
+    static let contentDiameter: CGFloat = 66
+    static let scoreFontSize: CGFloat = 30
+    static let tierFontSize: CGFloat = 10.5
+    static let textSpacing: CGFloat = -3
+    static let estimatedTextStackHeight: CGFloat = scoreFontSize + tierFontSize + textSpacing
+}
+
 private struct ScoreRing: View {
     let score: SurfScore
 
     var body: some View {
         ZStack {
             Circle()
-                .stroke(.white.opacity(0.22), lineWidth: 9)
+                .stroke(.white.opacity(0.22), lineWidth: ScoreRingLayout.strokeWidth)
             Circle()
                 .trim(from: 0, to: CGFloat(score.value) / 100)
-                .stroke(score.tier.presentationColor, style: StrokeStyle(lineWidth: 9, lineCap: .round))
+                .stroke(
+                    score.tier.presentationColor,
+                    style: StrokeStyle(lineWidth: ScoreRingLayout.strokeWidth, lineCap: .round)
+                )
                 .rotationEffect(.degrees(-90))
-        }
-        .frame(width: 64, height: 64)
-        .overlay {
-            VStack(spacing: 0) {
+
+            VStack(spacing: ScoreRingLayout.textSpacing) {
                 Text("\(score.value)")
-                    .font(.bricolage(28, weight: .bold))
+                    .font(.bricolage(ScoreRingLayout.scoreFontSize, weight: .bold))
                     .monospacedDigit()
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.72)
                 Text(score.tier.presentationLabel.uppercased())
-                    .font(.hanken(11, weight: .bold))
+                    .font(.hanken(ScoreRingLayout.tierFontSize, weight: .bold))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.72)
             }
             .foregroundStyle(.white)
+            .frame(width: ScoreRingLayout.contentDiameter, height: ScoreRingLayout.contentDiameter)
         }
-        .frame(width: 96, height: 96)
+        .frame(width: ScoreRingLayout.ringDiameter, height: ScoreRingLayout.ringDiameter)
+        .frame(width: ScoreRingLayout.controlDiameter, height: ScoreRingLayout.controlDiameter)
     }
 }
 

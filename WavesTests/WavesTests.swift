@@ -183,6 +183,12 @@ struct WavesTests {
         #expect(SurfScoreTier.flat.presentationLabel == "Flat")
     }
 
+    @Test func detailScoreRingUsesOneContainedVisualBox() {
+        #expect(ScoreRingLayout.ringDiameter == ScoreRingLayout.controlDiameter)
+        #expect(ScoreRingLayout.contentDiameter < ScoreRingLayout.ringDiameter)
+        #expect(ScoreRingLayout.estimatedTextStackHeight <= ScoreRingLayout.contentDiameter)
+    }
+
     @Test func fixtureServiceProvidesPrototypeBeachSummariesSortedByDistance() async throws {
         let summaries = try await FixtureSurfDataService().surfSummaries(
             for: FixtureSurfDataService.sampleBeaches,
