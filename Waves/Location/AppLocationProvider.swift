@@ -133,8 +133,16 @@ extension AppLocationProvider: CLLocationManagerDelegate {
     nonisolated func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
         Task { @MainActor in
             guard mode == .live else { return }
-            isUsingFallback = true
-            coordinate = fallback
+            switch authorizationStatus {
+            case .denied, .restricted:
+                isUsingFallback = true
+                coordinate = fallback
+            default:
+                if isUsingFallback {
+                    coordinate = nil
+                }
+                isUsingFallback = false
+            }
         }
     }
 }

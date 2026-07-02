@@ -6,12 +6,14 @@ import WavesDataService
 struct MapScreen: View {
     @ObservedObject private var locationProvider: AppLocationProvider
     private let service: any SurfDataServing
+    private let mapReloadDistanceThresholdMeters: CLLocationDistance = 1_609
     @State private var viewModel: MapViewModel
     @State private var cameraPosition: MapCameraPosition
     @State private var sheetDetent = PresentationDetent.fraction(0.22)
     @State private var loadTask: Task<Void, Never>?
     @State private var shouldRecenterOnUserWhenAvailable = false
     @State private var selectedMapBeachID: String?
+    @State private var lastRequestedMapCenter: SurfCoordinate?
 
     init(
         service: any SurfDataServing = SurfDataService(),
@@ -30,11 +32,23 @@ struct MapScreen: View {
             set: { viewModel.navigationPath = $0 }
         )) {
             ZStack(alignment: .top) {
-                map
-                topControls
+                switch mapSurfaceState {
+                case .loading:
+                    loadingSurface
+                        .transition(.opacity)
+                case .locationUnavailable:
+                    loadingSurface
+                        .transition(.opacity)
+                case .map:
+                    map
+                        .transition(.opacity)
+                    topControls
+                        .transition(.opacity)
+                }
             }
             .background(WavesColor.chip)
             .ignoresSafeArea()
+            .animation(.easeInOut(duration: 0.24), value: mapSurfaceState)
             .task {
                 scheduleLoadNearby()
             }
@@ -47,7 +61,7 @@ struct MapScreen: View {
             .modifier(
                 NearbySheetPresenter(
                     isPresented: Binding(
-                        get: { viewModel.navigationPath.isEmpty },
+                        get: { viewModel.navigationPath.isEmpty && mapSurfaceState == .map },
                         set: { _ in }
                     ),
                     detent: $sheetDetent,
@@ -60,6 +74,13 @@ struct MapScreen: View {
                 }
             }
         }
+    }
+
+    private var mapSurfaceState: MapSurfaceState {
+        MapSurfaceState.resolve(
+            phase: viewModel.phase,
+            hasSearchCoordinate: locationProvider.searchCoordinate != nil
+        )
     }
 
     private var map: some View {
@@ -87,6 +108,9 @@ struct MapScreen: View {
             }
         }
         .mapStyle(.standard(elevation: .realistic))
+        .onMapCameraChange(frequency: .onEnd) { context in
+            loadBeachesForMapCenter(context.region.center)
+        }
         .onChange(of: selectedMapBeachID) { _, beachID in
             guard let beachID,
                   let summary = viewModel.summaries.first(where: { $0.beach.id == beachID })
@@ -96,6 +120,67 @@ struct MapScreen: View {
             selectedMapBeachID = nil
             openBeach(summary)
         }
+    }
+
+    private var loadingSurface: some View {
+        ZStack {
+            LinearGradient(
+                colors: [
+                    WavesColor.ocean2.opacity(0.16),
+                    WavesColor.chip,
+                    .white
+                ],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+
+            VStack(spacing: 14) {
+                if locationRecoveryMessage == nil {
+                    ProgressView()
+                        .controlSize(.large)
+                        .tint(WavesColor.ocean)
+                } else {
+                    Image(systemName: "location.slash")
+                        .font(.system(size: 28, weight: .semibold))
+                        .foregroundStyle(WavesColor.ocean)
+                }
+
+                VStack(spacing: 4) {
+                    Text(locationRecoveryMessage == nil ? "Finding your coast" : "Location unavailable")
+                        .font(.bricolage(22, weight: .bold))
+                        .foregroundStyle(WavesColor.ink)
+                    Text(locationRecoveryMessage ?? "Loading nearby surf reports")
+                        .font(.hanken(13, weight: .semibold))
+                        .foregroundStyle(WavesColor.muted)
+                        .multilineTextAlignment(.center)
+                        .padding(.horizontal, 28)
+                }
+
+                if locationRecoveryMessage != nil {
+                    Button {
+                        scheduleLoadNearby(recenterOnSelection: false)
+                    } label: {
+                        Label("Try again", systemImage: "location.fill")
+                            .font(.hanken(14, weight: .bold))
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 10)
+                            .background(WavesColor.ocean)
+                            .clipShape(Capsule())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(.bottom, 34)
+        }
+    }
+
+    private var locationRecoveryMessage: String? {
+        guard locationProvider.searchCoordinate == nil else { return nil }
+        if case .failed(let message) = viewModel.phase {
+            return message
+        }
+        return nil
     }
 
     private var topControls: some View {
@@ -156,6 +241,13 @@ struct MapScreen: View {
     }
 
     private func handleLocationUpdate() {
+        if viewModel.summaries.isEmpty, let userCoordinate = locationProvider.visibleUserCoordinate {
+            shouldRecenterOnUserWhenAvailable = false
+            recenterOnUser()
+            scheduleLoadNearby(near: userCoordinate, recenterOnSelection: false)
+            return
+        }
+
         if shouldRecenterOnUserWhenAvailable, locationProvider.visibleUserCoordinate != nil {
             shouldRecenterOnUserWhenAvailable = false
             scheduleLoadNearby(recenterOnSelection: false)
@@ -169,10 +261,17 @@ struct MapScreen: View {
         scheduleLoadNearby()
     }
 
-    private func scheduleLoadNearby(recenterOnSelection: Bool = true) {
+    private func scheduleLoadNearby(near center: SurfCoordinate? = nil, recenterOnSelection: Bool = true) {
         loadTask?.cancel()
+        if let center {
+            lastRequestedMapCenter = center
+        }
         loadTask = Task {
-            await viewModel.loadNearby()
+            if let center {
+                await viewModel.loadNearby(near: center)
+            } else {
+                await viewModel.loadNearby()
+            }
             guard !Task.isCancelled else { return }
             if recenterOnSelection {
                 recenterOnSelectionIfNeeded()
@@ -182,15 +281,37 @@ struct MapScreen: View {
 
     private func refreshNearby() async {
         loadTask?.cancel()
-        await viewModel.loadNearby()
+        if let center = MapRefreshPolicy.centerForRefresh(lastRequestedMapCenter: lastRequestedMapCenter) {
+            await viewModel.loadNearby(near: center)
+        } else {
+            await viewModel.loadNearby()
+        }
         guard !Task.isCancelled else { return }
-        recenterOnSelectionIfNeeded()
+        if MapRefreshPolicy.shouldRecenterAfterRefresh(lastRequestedMapCenter: lastRequestedMapCenter) {
+            recenterOnSelectionIfNeeded()
+        }
+    }
+
+    private func loadBeachesForMapCenter(_ mapCenter: CLLocationCoordinate2D) {
+        let center = SurfCoordinate(latitude: mapCenter.latitude, longitude: mapCenter.longitude)
+        guard MapCameraReloadPolicy.shouldReload(
+            mapSurfaceState: mapSurfaceState,
+            navigationPathIsEmpty: viewModel.navigationPath.isEmpty,
+            positionedByUser: cameraPosition.positionedByUser,
+            lastRequestedCenter: lastRequestedMapCenter,
+            newCenter: center,
+            distanceThresholdMeters: mapReloadDistanceThresholdMeters
+        ) else { return }
+
+        scheduleLoadNearby(near: center, recenterOnSelection: false)
     }
 
     private func requestRecenterOnUser() {
         locationProvider.requestOnAppStart()
-        if recenterOnUser() {
+        if let coordinate = locationProvider.visibleUserCoordinate {
             shouldRecenterOnUserWhenAvailable = false
+            recenterOnUser()
+            scheduleLoadNearby(near: coordinate, recenterOnSelection: false)
         } else if locationProvider.searchCoordinate == nil {
             shouldRecenterOnUserWhenAvailable = true
         }
@@ -230,14 +351,18 @@ private struct NearbySheetPresenter<Sheet: View>: ViewModifier {
                     .interactiveDismissDisabled()
             }
         #else
-        content
-            .safeAreaInset(edge: .bottom, spacing: 0) {
-                sheet
-                    .frame(height: 320)
-                    .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
-                    .shadow(color: WavesColor.ink.opacity(0.16), radius: 28, y: -8)
-                    .padding(.horizontal, 12)
-            }
+        if isPresented {
+            content
+                .safeAreaInset(edge: .bottom, spacing: 0) {
+                    sheet
+                        .frame(height: 320)
+                        .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
+                        .shadow(color: WavesColor.ink.opacity(0.16), radius: 28, y: -8)
+                        .padding(.horizontal, 12)
+                }
+        } else {
+            content
+        }
         #endif
     }
 }
@@ -272,6 +397,59 @@ private struct UserPulseMarker: View {
     }
 }
 
+enum MapSurfaceState: Equatable {
+    case loading
+    case locationUnavailable
+    case map
+
+    static func resolve(phase: MapViewModel.Phase, hasSearchCoordinate: Bool) -> MapSurfaceState {
+        if hasSearchCoordinate {
+            return .map
+        }
+
+        switch phase {
+        case .idle, .locating, .loading:
+            return .loading
+        case .failed:
+            return .locationUnavailable
+        case .loaded, .empty:
+            return .map
+        }
+    }
+}
+
+enum MapCameraReloadPolicy {
+    static func shouldReload(
+        mapSurfaceState: MapSurfaceState,
+        navigationPathIsEmpty: Bool,
+        positionedByUser: Bool,
+        lastRequestedCenter: SurfCoordinate?,
+        newCenter: SurfCoordinate,
+        distanceThresholdMeters: CLLocationDistance
+    ) -> Bool {
+        guard mapSurfaceState == .map, navigationPathIsEmpty, positionedByUser else {
+            return false
+        }
+
+        if let lastRequestedCenter,
+           lastRequestedCenter.distance(to: newCenter) < distanceThresholdMeters {
+            return false
+        }
+
+        return true
+    }
+}
+
+enum MapRefreshPolicy {
+    static func centerForRefresh(lastRequestedMapCenter: SurfCoordinate?) -> SurfCoordinate? {
+        lastRequestedMapCenter
+    }
+
+    static func shouldRecenterAfterRefresh(lastRequestedMapCenter: SurfCoordinate?) -> Bool {
+        lastRequestedMapCenter == nil
+    }
+}
+
 private extension View {
     func glassControlBackground(cornerRadius: CGFloat) -> some View {
         background {
@@ -292,5 +470,10 @@ private extension View {
 private extension SurfCoordinate {
     var mapCoordinate: CLLocationCoordinate2D {
         CLLocationCoordinate2D(latitude: latitude, longitude: longitude)
+    }
+
+    func distance(to other: SurfCoordinate) -> CLLocationDistance {
+        CLLocation(latitude: latitude, longitude: longitude)
+            .distance(from: CLLocation(latitude: other.latitude, longitude: other.longitude))
     }
 }

@@ -1,4 +1,5 @@
 import Combine
+import CoreLocation
 import Foundation
 import Testing
 import WavesDataService
@@ -17,6 +18,47 @@ struct WavesTests {
         )
     }
 
+    @Test func mapSurfaceWaitsForSearchCoordinateBeforeShowingMap() {
+        #expect(MapSurfaceState.resolve(phase: .idle, hasSearchCoordinate: false) == .loading)
+        #expect(MapSurfaceState.resolve(phase: .locating, hasSearchCoordinate: false) == .loading)
+        #expect(MapSurfaceState.resolve(phase: .loading, hasSearchCoordinate: false) == .loading)
+        #expect(MapSurfaceState.resolve(phase: .loading, hasSearchCoordinate: true) == .map)
+        #expect(MapSurfaceState.resolve(phase: .failed("Location unavailable"), hasSearchCoordinate: false) == .locationUnavailable)
+        #expect(MapSurfaceState.resolve(phase: .failed("Network unavailable"), hasSearchCoordinate: true) == .map)
+        #expect(MapSurfaceState.resolve(phase: .loaded, hasSearchCoordinate: false) == .map)
+    }
+
+    @Test func mapCameraReloadPolicyIgnoresProgrammaticCameraMovement() {
+        let santaCruz = SurfCoordinate(latitude: 36.9741, longitude: -122.0308)
+        let sanDiego = SurfCoordinate(latitude: 32.8328, longitude: -117.2713)
+
+        #expect(MapCameraReloadPolicy.shouldReload(
+            mapSurfaceState: .map,
+            navigationPathIsEmpty: true,
+            positionedByUser: false,
+            lastRequestedCenter: sanDiego,
+            newCenter: santaCruz,
+            distanceThresholdMeters: 1_609
+        ) == false)
+        #expect(MapCameraReloadPolicy.shouldReload(
+            mapSurfaceState: .map,
+            navigationPathIsEmpty: true,
+            positionedByUser: true,
+            lastRequestedCenter: sanDiego,
+            newCenter: santaCruz,
+            distanceThresholdMeters: 1_609
+        ) == true)
+    }
+
+    @Test func mapRefreshPolicyKeepsPannedMapCenterActive() {
+        let sanDiego = SurfCoordinate(latitude: 32.8328, longitude: -117.2713)
+
+        #expect(MapRefreshPolicy.centerForRefresh(lastRequestedMapCenter: sanDiego) == sanDiego)
+        #expect(MapRefreshPolicy.shouldRecenterAfterRefresh(lastRequestedMapCenter: sanDiego) == false)
+        #expect(MapRefreshPolicy.centerForRefresh(lastRequestedMapCenter: nil) == nil)
+        #expect(MapRefreshPolicy.shouldRecenterAfterRefresh(lastRequestedMapCenter: nil) == true)
+    }
+
     @Test func unavailableFallbackDoesNotRenderAsUserLocation() {
         let unavailable = AppLocationProvider.unavailablePreview
         let fixed = AppLocationProvider.fixedSantaCruz
@@ -26,6 +68,53 @@ struct WavesTests {
         #expect(fixed.searchCoordinate == AppLocationProvider.santaCruzFallback)
         #expect(fixed.visibleUserCoordinate == AppLocationProvider.santaCruzFallback)
         #expect(fixed.visibleUserLocationAccessibilityLabel == "Simulated location")
+    }
+
+    @MainActor
+    @Test func transientLocationFailureDoesNotForceFallbackCoordinate() async {
+        let provider = AppLocationProvider()
+
+        provider.locationManager(CLLocationManager(), didFailWithError: CLError(.locationUnknown))
+        await Task.yield()
+
+        #expect(provider.searchCoordinate == nil)
+        #expect(provider.visibleUserCoordinate == nil)
+    }
+
+    @MainActor
+    @Test func recoverableLocationFailureDoesNotForceFallbackCoordinate() async {
+        let provider = AppLocationProvider()
+
+        provider.locationManager(CLLocationManager(), didFailWithError: CLError(.network))
+        await Task.yield()
+
+        #expect(provider.searchCoordinate == nil)
+        #expect(provider.visibleUserCoordinate == nil)
+    }
+
+    @MainActor
+    @Test func transientLocationFailureKeepsLastKnownCoordinate() async {
+        let provider = AppLocationProvider()
+        let location = CLLocation(latitude: 32.8328, longitude: -117.2713)
+
+        provider.locationManager(CLLocationManager(), didUpdateLocations: [location])
+        await Task.yield()
+        provider.locationManager(CLLocationManager(), didFailWithError: CLError(.network))
+        await Task.yield()
+
+        #expect(provider.searchCoordinate == SurfCoordinate(latitude: 32.8328, longitude: -117.2713))
+        #expect(provider.visibleUserCoordinate == SurfCoordinate(latitude: 32.8328, longitude: -117.2713))
+    }
+
+    @MainActor
+    @Test func transientLocationFailureDoesNotPromoteFallbackToUserCoordinate() async {
+        let provider = AppLocationProvider.unavailablePreview
+
+        provider.locationManager(CLLocationManager(), didFailWithError: CLError(.network))
+        await Task.yield()
+
+        #expect(provider.searchCoordinate == nil)
+        #expect(provider.visibleUserCoordinate == nil)
     }
 
     @Test func formattersMatchDesignHandoffExamples() {
@@ -139,7 +228,8 @@ struct WavesTests {
         let locationProvider = TestLocationProvider()
         let viewModel = MapViewModel(
             service: FixtureSurfDataService(),
-            locationProvider: locationProvider
+            locationProvider: locationProvider,
+            locationFailureGraceNanoseconds: nil
         )
 
         await viewModel.loadNearby()
@@ -147,6 +237,56 @@ struct WavesTests {
         #expect(viewModel.phase == MapViewModel.Phase.locating)
         #expect(locationProvider.requestCount == 1)
         #expect(viewModel.summaries.isEmpty)
+    }
+
+    @MainActor
+    @Test func mapViewModelDoesNotAdvertiseSantaCruzBeforeLocationResolves() async {
+        let locationProvider = TestLocationProvider()
+        let viewModel = MapViewModel(
+            service: FixtureSurfDataService(),
+            locationProvider: locationProvider,
+            locationFailureGraceNanoseconds: nil
+        )
+
+        await viewModel.loadNearby()
+
+        #expect(viewModel.phase == MapViewModel.Phase.locating)
+        #expect(viewModel.localityName == "Current location")
+    }
+
+    @MainActor
+    @Test func mapViewModelSurfacesRecoverableLocationFailureAfterGracePeriod() async {
+        let locationProvider = TestLocationProvider()
+        let viewModel = MapViewModel(
+            service: FixtureSurfDataService(),
+            locationProvider: locationProvider,
+            locationFailureGraceNanoseconds: 0
+        )
+
+        await viewModel.loadNearby()
+
+        #expect(viewModel.phase == MapViewModel.Phase.failed("We couldn't find your location yet."))
+        #expect(viewModel.localityName == "Current location")
+        #expect(viewModel.summaries.isEmpty)
+    }
+
+    @MainActor
+    @Test func mapViewModelCanLoadNearbyFromExplicitMapCenter() async {
+        let service = CountingSurfDataService()
+        let locationProvider = TestLocationProvider(
+            coordinateOnRequest: .init(latitude: 36.9741, longitude: -122.0308)
+        )
+        let viewModel = MapViewModel(
+            service: service,
+            locationProvider: locationProvider
+        )
+        let mapCenter = SurfCoordinate(latitude: 32.8328, longitude: -117.2713)
+
+        await viewModel.loadNearby(near: mapCenter)
+
+        let lastNearbyCoordinate = await service.lastNearbyCoordinate
+        #expect(viewModel.phase == MapViewModel.Phase.loaded)
+        #expect(lastNearbyCoordinate == mapCenter)
     }
 
     @MainActor
@@ -247,6 +387,7 @@ private actor CountingSurfDataService: SurfDataServing {
     private let base = FixtureSurfDataService()
     private(set) var nearbyRequestCount = 0
     private(set) var summaryRequestCount = 0
+    private(set) var lastNearbyCoordinate: SurfCoordinate?
 
     func nearbyBeaches(
         near coordinate: SurfCoordinate,
@@ -254,6 +395,7 @@ private actor CountingSurfDataService: SurfDataServing {
         limit: Int
     ) async throws -> [BeachSummary] {
         nearbyRequestCount += 1
+        lastNearbyCoordinate = coordinate
         return try await base.nearbyBeaches(near: coordinate, radiusMeters: radiusMeters, limit: limit)
     }
 
