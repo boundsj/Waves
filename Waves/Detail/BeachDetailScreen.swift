@@ -37,9 +37,13 @@ struct BeachDetailScreen: View {
             }
             .ignoresSafeArea(edges: .top)
         }
-        .navigationTitle(viewModel.summary.beach.name)
         #if os(iOS)
+        .navigationTitle("")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbarBackground(Visibility.hidden, for: ToolbarPlacement.navigationBar)
+        .toolbarColorScheme(ColorScheme.dark, for: ToolbarPlacement.navigationBar)
+        #else
+        .navigationTitle(viewModel.summary.beach.name)
         #endif
         .task {
             await viewModel.load()
