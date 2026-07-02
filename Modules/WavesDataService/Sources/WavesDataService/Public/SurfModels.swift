@@ -13,6 +13,7 @@ public struct SurfCoordinate: Codable, Equatable, Hashable, Sendable {
 public enum BeachSource: String, Codable, Equatable, Sendable {
     case mapKit
     case manualCoordinate
+    case surfSpotCatalog
 }
 
 public struct BeachSummary: Identifiable, Codable, Equatable, Sendable {

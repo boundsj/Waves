@@ -48,7 +48,7 @@ final class MapViewModel {
         do {
             let beaches = try await service.nearbyBeaches(
                 near: center,
-                radiusMeters: 40_000,
+                radiusMeters: 80_467,
                 limit: 6
             )
             guard !Task.isCancelled, locationProvider.searchCoordinate == center else { return }
