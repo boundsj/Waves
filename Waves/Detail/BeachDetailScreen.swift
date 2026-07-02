@@ -576,6 +576,9 @@ private struct ScoreRing: View {
                 .trim(from: 0, to: CGFloat(score.value) / 100)
                 .stroke(score.tier.presentationColor, style: StrokeStyle(lineWidth: 9, lineCap: .round))
                 .rotationEffect(.degrees(-90))
+        }
+        .frame(width: 64, height: 64)
+        .overlay {
             VStack(spacing: 0) {
                 Text("\(score.value)")
                     .font(.bricolage(28, weight: .bold))

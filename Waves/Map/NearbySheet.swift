@@ -5,7 +5,6 @@ struct NearbySheet: View {
     let phase: MapViewModel.Phase
     let localityName: String
     let summaries: [SurfSummary]
-    let selectedSummary: SurfSummary?
     let onSelect: (SurfSummary) -> Void
 
     var body: some View {
@@ -16,7 +15,7 @@ struct NearbySheet: View {
                 .overlay(WavesColor.chip)
 
             ScrollView {
-                LazyVStack(spacing: 0) {
+                LazyVStack(spacing: 8) {
                     content
                 }
                 .padding(.horizontal, 16)
@@ -31,7 +30,7 @@ struct NearbySheet: View {
     private var header: some View {
         VStack(spacing: 14) {
             Capsule()
-                .fill(Color(hex: 0xD5DEE2))
+                .fill(WavesColor.sheetHandle)
                 .frame(width: 40, height: 5)
 
             HStack(alignment: .firstTextBaseline) {
@@ -86,25 +85,16 @@ struct NearbySheet: View {
             Button {
                 onSelect(summary)
             } label: {
-                BeachRow(
-                    summary: summary,
-                    isSelected: selectedSummary?.beach.id == summary.beach.id
-                )
+                BeachRow(summary: summary)
             }
-            .buttonStyle(.plain)
-
-            if summary.beach.id != summaries.last?.beach.id {
-                Divider()
-                    .padding(.leading, 64)
-                    .overlay(WavesColor.chip)
-            }
+            .buttonStyle(BeachRowButtonStyle())
         }
     }
 
     private var skeletonRows: some View {
-        ForEach(0..<5, id: \.self) { _ in
+        ForEach(0..<6, id: \.self) { _ in
             HStack(spacing: 12) {
-                RoundedRectangle(cornerRadius: 16)
+                RoundedRectangle(cornerRadius: 13)
                     .fill(WavesColor.chip)
                     .frame(width: 48, height: 48)
 
@@ -123,7 +113,7 @@ struct NearbySheet: View {
                     .fill(WavesColor.chip)
                     .frame(width: 52, height: 13)
             }
-            .frame(height: 70)
+            .frame(height: 72)
             .redacted(reason: .placeholder)
         }
     }
@@ -170,5 +160,13 @@ struct NearbySheet: View {
         case .loaded:
             SurfFormat.nearbySheetSubtitle(count: summaries.count)
         }
+    }
+}
+
+private struct BeachRowButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .background(configuration.isPressed ? WavesColor.chip : Color.clear)
+            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
 }

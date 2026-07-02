@@ -64,7 +64,7 @@ struct MapScreen: View {
     private var map: some View {
         Map(position: $cameraPosition) {
             ForEach(viewModel.summaries, id: \.beach.id) { summary in
-                Annotation(summary.beach.name, coordinate: summary.beach.coordinate.mapCoordinate) {
+                Annotation("", coordinate: summary.beach.coordinate.mapCoordinate) {
                     Button {
                         withAnimation(.spring(response: 0.32, dampingFraction: 0.86)) {
                             viewModel.openDetail(for: summary)
@@ -98,15 +98,13 @@ struct MapScreen: View {
 
                 Text("Search beaches or towns")
                     .font(.hanken(15, weight: .medium))
-                    .foregroundStyle(Color(hex: 0x8299A2))
+                    .foregroundStyle(WavesColor.searchPlaceholder)
                     .lineLimit(1)
             }
-            .frame(height: 50)
+            .frame(height: 48)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 16)
-            .background(.white.opacity(0.94))
-            .clipShape(Capsule())
-            .shadow(color: WavesColor.ink.opacity(0.12), radius: 18, y: 8)
+            .glassControlBackground(cornerRadius: 15)
 
             Button {
                 requestRecenterOnUser()
@@ -114,10 +112,8 @@ struct MapScreen: View {
                 Image(systemName: "location.fill")
                     .font(.system(size: 16, weight: .semibold))
                     .foregroundStyle(WavesColor.ocean)
-                    .frame(width: 50, height: 50)
-                    .background(.white.opacity(0.94))
-                    .clipShape(Circle())
-                    .shadow(color: WavesColor.ink.opacity(0.12), radius: 18, y: 8)
+                    .frame(width: 48, height: 48)
+                    .glassControlBackground(cornerRadius: 15)
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Recenter map")
@@ -130,8 +126,7 @@ struct MapScreen: View {
         NearbySheet(
             phase: viewModel.phase,
             localityName: viewModel.localityName,
-            summaries: viewModel.summaries,
-            selectedSummary: viewModel.selected
+            summaries: viewModel.summaries
         ) { summary in
             withAnimation(.spring(response: 0.32, dampingFraction: 0.86)) {
                 viewModel.openDetail(for: summary)
@@ -209,7 +204,8 @@ private struct NearbySheetPresenter<Sheet: View>: ViewModifier {
                 sheet
                     .presentationDetents([.fraction(0.22), .fraction(0.5), .large], selection: $detent)
                     .presentationDragIndicator(.hidden)
-                    .presentationBackgroundInteraction(.enabled(upThrough: .large))
+                    .presentationCornerRadius(26)
+                    .presentationBackgroundInteraction(.enabled(upThrough: .fraction(0.5)))
                     .interactiveDismissDisabled()
             }
         #else
@@ -227,12 +223,15 @@ private struct NearbySheetPresenter<Sheet: View>: ViewModifier {
 
 private struct UserPulseMarker: View {
     let accessibilityLabel: String
+    @State private var isPulsing = false
 
     var body: some View {
         ZStack {
             Circle()
                 .fill(WavesColor.ocean2.opacity(0.18))
                 .frame(width: 42, height: 42)
+                .scaleEffect(isPulsing ? 2.4 : 1)
+                .opacity(isPulsing ? 0 : 1)
             Circle()
                 .fill(WavesColor.ocean2.opacity(0.24))
                 .frame(width: 28, height: 28)
@@ -245,6 +244,27 @@ private struct UserPulseMarker: View {
                 }
         }
         .accessibilityLabel(accessibilityLabel)
+        .onAppear {
+            isPulsing = true
+        }
+        .animation(.easeOut(duration: 2.6).repeatForever(autoreverses: false), value: isPulsing)
+    }
+}
+
+private extension View {
+    func glassControlBackground(cornerRadius: CGFloat) -> some View {
+        background {
+            RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                .fill(.ultraThinMaterial)
+            RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                .fill(.white.opacity(0.82))
+        }
+        .overlay {
+            RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                .stroke(.white.opacity(0.55), lineWidth: 0.5)
+        }
+        .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+        .shadow(color: WavesColor.ink.opacity(0.12), radius: 16, y: 4)
     }
 }
 
