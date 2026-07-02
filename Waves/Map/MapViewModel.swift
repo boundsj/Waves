@@ -1,4 +1,3 @@
-import Combine
 import Foundation
 import Observation
 import WavesDataService
@@ -17,7 +16,6 @@ final class MapViewModel {
 
     @ObservationIgnored private let service: any SurfDataServing
     @ObservationIgnored private let locationProvider: any SurfLocationProviding
-    @ObservationIgnored private var locationCancellable: AnyCancellable?
 
     var phase: Phase = .idle
     var summaries: [SurfSummary] = []
@@ -35,7 +33,6 @@ final class MapViewModel {
     func loadNearby() async {
         guard let center = locationProvider.searchCoordinate else {
             phase = .locating
-            observeNextUsableLocation()
             locationProvider.requestOnAppStart()
             if let center = locationProvider.searchCoordinate {
                 await loadNearby(near: center)
@@ -46,22 +43,7 @@ final class MapViewModel {
         await loadNearby(near: center)
     }
 
-    private func observeNextUsableLocation() {
-        guard locationCancellable == nil else { return }
-
-        locationCancellable = locationProvider.coordinateUpdates
-            .compactMap { [weak self] _ in self?.locationProvider.searchCoordinate }
-            .first()
-            .sink { [weak self] _ in
-                Task { @MainActor in
-                    guard let self, self.phase == .locating else { return }
-                    await self.loadNearby()
-                }
-            }
-    }
-
     private func loadNearby(near center: SurfCoordinate) async {
-        locationCancellable = nil
         phase = .loading
         do {
             let beaches = try await service.nearbyBeaches(
@@ -69,15 +51,22 @@ final class MapViewModel {
                 radiusMeters: 40_000,
                 limit: 6
             )
+            guard !Task.isCancelled, locationProvider.searchCoordinate == center else { return }
+
             let loaded = try await service.surfSummaries(for: beaches, horizon: .today)
                 .sorted { lhs, rhs in
                     (lhs.beach.distanceMeters ?? .infinity) < (rhs.beach.distanceMeters ?? .infinity)
                 }
+            guard !Task.isCancelled, locationProvider.searchCoordinate == center else { return }
+
             summaries = loaded
             selected = loaded.first
             localityName = loaded.first?.beach.locality ?? "Santa Cruz"
             phase = loaded.isEmpty ? .empty : .loaded
+        } catch is CancellationError {
+            return
         } catch {
+            guard !Task.isCancelled, locationProvider.searchCoordinate == center else { return }
             phase = .failed(error.localizedDescription)
         }
     }

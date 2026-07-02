@@ -1,0 +1,256 @@
+import Combine
+import MapKit
+import SwiftUI
+import WavesDataService
+
+struct MapScreen: View {
+    @ObservedObject private var locationProvider: AppLocationProvider
+    private let service: any SurfDataServing
+    @State private var viewModel: MapViewModel
+    @State private var cameraPosition: MapCameraPosition
+    @State private var sheetDetent = PresentationDetent.fraction(0.22)
+    @State private var loadTask: Task<Void, Never>?
+    @State private var detailSummary: SurfSummary?
+    @State private var isShowingDetail = false
+    @State private var shouldRecenterOnUserWhenAvailable = false
+
+    init(
+        service: any SurfDataServing = SurfDataService(),
+        locationProvider: AppLocationProvider = AppLocationProvider()
+    ) {
+        let center = locationProvider.currentOrFallbackCoordinate.mapCoordinate
+        self.service = service
+        _locationProvider = ObservedObject(wrappedValue: locationProvider)
+        _viewModel = State(initialValue: MapViewModel(service: service, locationProvider: locationProvider))
+        _cameraPosition = State(initialValue: .region(Self.region(center: center)))
+    }
+
+    var body: some View {
+        NavigationStack {
+            ZStack(alignment: .top) {
+                map
+                topControls
+            }
+            .background(WavesColor.chip)
+            .ignoresSafeArea()
+            .task {
+                scheduleLoadNearby()
+            }
+            .onReceive(locationProvider.coordinateUpdates.dropFirst()) { _ in
+                handleLocationUpdate()
+            }
+            .onDisappear {
+                loadTask?.cancel()
+            }
+            .modifier(
+                NearbySheetPresenter(
+                    isPresented: Binding(
+                        get: { isShowingDetail == false },
+                        set: { _ in }
+                    ),
+                    detent: $sheetDetent,
+                    sheet: sheet
+                )
+            )
+            .navigationDestination(isPresented: $isShowingDetail) {
+                if let detailSummary {
+                    BeachDetailScreen(summary: detailSummary, service: service)
+                }
+            }
+        }
+    }
+
+    private var map: some View {
+        Map(position: $cameraPosition) {
+            ForEach(viewModel.summaries, id: \.beach.id) { summary in
+                Annotation(summary.beach.name, coordinate: summary.beach.coordinate.mapCoordinate) {
+                    Button {
+                        withAnimation(.spring(response: 0.32, dampingFraction: 0.86)) {
+                            viewModel.selected = summary
+                            cameraPosition = .region(Self.region(center: summary.beach.coordinate.mapCoordinate))
+                        }
+                    } label: {
+                        ScoreAnnotation(
+                            summary: summary,
+                            isSelected: viewModel.selected?.beach.id == summary.beach.id
+                        )
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+
+            if let coordinate = locationProvider.visibleUserCoordinate {
+                Annotation(locationProvider.visibleUserLocationName, coordinate: coordinate.mapCoordinate) {
+                    UserPulseMarker(accessibilityLabel: locationProvider.visibleUserLocationAccessibilityLabel)
+                }
+            }
+        }
+        .mapStyle(.standard(elevation: .realistic))
+    }
+
+    private var topControls: some View {
+        HStack(spacing: 12) {
+            HStack(spacing: 10) {
+                Image(systemName: "magnifyingglass")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(WavesColor.muted)
+
+                Text("Search beaches or towns")
+                    .font(.hanken(15, weight: .medium))
+                    .foregroundStyle(Color(hex: 0x8299A2))
+                    .lineLimit(1)
+            }
+            .frame(height: 50)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 16)
+            .background(.white.opacity(0.94))
+            .clipShape(Capsule())
+            .shadow(color: WavesColor.ink.opacity(0.12), radius: 18, y: 8)
+
+            Button {
+                requestRecenterOnUser()
+            } label: {
+                Image(systemName: "location.fill")
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(WavesColor.ocean)
+                    .frame(width: 50, height: 50)
+                    .background(.white.opacity(0.94))
+                    .clipShape(Circle())
+                    .shadow(color: WavesColor.ink.opacity(0.12), radius: 18, y: 8)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Recenter map")
+        }
+        .padding(.horizontal, 16)
+        .padding(.top, 56)
+    }
+
+    private var sheet: some View {
+        NearbySheet(
+            phase: viewModel.phase,
+            localityName: viewModel.localityName,
+            summaries: viewModel.summaries,
+            selectedSummary: viewModel.selected
+        ) { summary in
+            withAnimation(.spring(response: 0.32, dampingFraction: 0.86)) {
+                viewModel.selected = summary
+                cameraPosition = .region(Self.region(center: summary.beach.coordinate.mapCoordinate))
+            }
+            detailSummary = summary
+            isShowingDetail = true
+        }
+    }
+
+    private func recenterOnSelectionIfNeeded() {
+        if let selected = viewModel.selected {
+            cameraPosition = .region(Self.region(center: selected.beach.coordinate.mapCoordinate))
+        }
+    }
+
+    private func handleLocationUpdate() {
+        if shouldRecenterOnUserWhenAvailable, locationProvider.visibleUserCoordinate != nil {
+            shouldRecenterOnUserWhenAvailable = false
+            scheduleLoadNearby(recenterOnSelection: false)
+            recenterOnUser()
+            return
+        }
+
+        if shouldRecenterOnUserWhenAvailable, locationProvider.searchCoordinate != nil {
+            shouldRecenterOnUserWhenAvailable = false
+        }
+        scheduleLoadNearby()
+    }
+
+    private func scheduleLoadNearby(recenterOnSelection: Bool = true) {
+        loadTask?.cancel()
+        loadTask = Task {
+            await viewModel.loadNearby()
+            guard !Task.isCancelled else { return }
+            if recenterOnSelection {
+                recenterOnSelectionIfNeeded()
+            }
+        }
+    }
+
+    private func requestRecenterOnUser() {
+        locationProvider.requestOnAppStart()
+        if recenterOnUser() {
+            shouldRecenterOnUserWhenAvailable = false
+        } else if locationProvider.searchCoordinate == nil {
+            shouldRecenterOnUserWhenAvailable = true
+        }
+    }
+
+    @discardableResult
+    private func recenterOnUser() -> Bool {
+        guard let coordinate = locationProvider.visibleUserCoordinate else { return false }
+        withAnimation(.spring(response: 0.32, dampingFraction: 0.86)) {
+            cameraPosition = .region(Self.region(center: coordinate.mapCoordinate))
+        }
+        return true
+    }
+
+    private static func region(center: CLLocationCoordinate2D) -> MKCoordinateRegion {
+        MKCoordinateRegion(
+            center: center,
+            span: MKCoordinateSpan(latitudeDelta: 0.16, longitudeDelta: 0.18)
+        )
+    }
+}
+
+private struct NearbySheetPresenter<Sheet: View>: ViewModifier {
+    @Binding var isPresented: Bool
+    @Binding var detent: PresentationDetent
+    let sheet: Sheet
+
+    func body(content: Content) -> some View {
+        #if os(iOS)
+        content
+            .sheet(isPresented: $isPresented) {
+                sheet
+                    .presentationDetents([.fraction(0.22), .fraction(0.5), .large], selection: $detent)
+                    .presentationDragIndicator(.visible)
+                    .presentationBackgroundInteraction(.enabled(upThrough: .large))
+                    .interactiveDismissDisabled()
+            }
+        #else
+        content
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                sheet
+                    .frame(height: 320)
+                    .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
+                    .shadow(color: WavesColor.ink.opacity(0.16), radius: 28, y: -8)
+                    .padding(.horizontal, 12)
+            }
+        #endif
+    }
+}
+
+private struct UserPulseMarker: View {
+    let accessibilityLabel: String
+
+    var body: some View {
+        ZStack {
+            Circle()
+                .fill(WavesColor.ocean2.opacity(0.18))
+                .frame(width: 42, height: 42)
+            Circle()
+                .fill(WavesColor.ocean2.opacity(0.24))
+                .frame(width: 28, height: 28)
+            Circle()
+                .fill(WavesColor.ocean)
+                .frame(width: 14, height: 14)
+                .overlay {
+                    Circle()
+                        .stroke(.white, lineWidth: 3)
+                }
+        }
+        .accessibilityLabel(accessibilityLabel)
+    }
+}
+
+private extension SurfCoordinate {
+    var mapCoordinate: CLLocationCoordinate2D {
+        CLLocationCoordinate2D(latitude: latitude, longitude: longitude)
+    }
+}

@@ -22,8 +22,6 @@ let baseAppSettings: SettingsDictionary = [
     "INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphonesimulator*]": "YES",
     "INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents[sdk=iphoneos*]": "YES",
     "INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents[sdk=iphonesimulator*]": "YES",
-    "INFOPLIST_KEY_UILaunchScreen_Generation[sdk=iphoneos*]": "YES",
-    "INFOPLIST_KEY_UILaunchScreen_Generation[sdk=iphonesimulator*]": "YES",
     "INFOPLIST_KEY_NSLocationUsageDescription[sdk=macosx*]": "Waves uses your location to find nearby beaches and surf conditions.",
     "INFOPLIST_KEY_NSLocationWhenInUseUsageDescription": "Waves uses your location to find nearby beaches and surf conditions.",
     "INFOPLIST_KEY_UIStatusBarStyle[sdk=iphoneos*]": "UIStatusBarStyleDefault",
@@ -61,7 +59,9 @@ let project = Project(
             product: .app,
             bundleId: "devplaceholder.$(PROJECT_UNIQUE_VALUE:identifier).$(PRODUCT_NAME:identifier)",
             deploymentTargets: deploymentTargets,
-            infoPlist: .extendingDefault(with: [:]),
+            infoPlist: .extendingDefault(with: [
+                "UILaunchScreen": .dictionary([:]),
+            ]),
             sources: ["Waves/**"],
             dependencies: [.target(name: "WavesDataService")],
             settings: .settings(base: baseAppSettings)

@@ -13,10 +13,21 @@ protocol SurfLocationProviding: AnyObject {
 
 @MainActor
 final class AppLocationProvider: NSObject, ObservableObject, SurfLocationProviding {
+    enum Mode {
+        case live
+        case fixed
+    }
+
     static let santaCruzFallback = SurfCoordinate(latitude: 36.9741, longitude: -122.0308)
 
     static var previewSantaCruz: AppLocationProvider {
         let provider = AppLocationProvider()
+        provider.coordinate = santaCruzFallback
+        return provider
+    }
+
+    static var fixedSantaCruz: AppLocationProvider {
+        let provider = AppLocationProvider(mode: .fixed)
         provider.coordinate = santaCruzFallback
         return provider
     }
@@ -33,6 +44,7 @@ final class AppLocationProvider: NSObject, ObservableObject, SurfLocationProvidi
 
     private let manager: CLLocationManager
     private let fallback: SurfCoordinate
+    private let mode: Mode
     private var isUsingFallback = false
 
     var currentOrFallbackCoordinate: SurfCoordinate {
@@ -43,16 +55,30 @@ final class AppLocationProvider: NSObject, ObservableObject, SurfLocationProvidi
         coordinate ?? (isUsingFallback ? fallback : nil)
     }
 
+    var visibleUserCoordinate: SurfCoordinate? {
+        mode == .fixed || !isUsingFallback ? coordinate : nil
+    }
+
+    var visibleUserLocationName: String {
+        mode == .fixed ? "Simulated location" : "You"
+    }
+
+    var visibleUserLocationAccessibilityLabel: String {
+        mode == .fixed ? "Simulated location" : "Your location"
+    }
+
     var coordinateUpdates: AnyPublisher<SurfCoordinate?, Never> {
         $coordinate.eraseToAnyPublisher()
     }
 
     init(
         manager: CLLocationManager = CLLocationManager(),
-        fallback: SurfCoordinate = AppLocationProvider.santaCruzFallback
+        fallback: SurfCoordinate = AppLocationProvider.santaCruzFallback,
+        mode: Mode = .live
     ) {
         self.manager = manager
         self.fallback = fallback
+        self.mode = mode
         authorizationStatus = manager.authorizationStatus
         super.init()
         manager.delegate = self
@@ -60,6 +86,12 @@ final class AppLocationProvider: NSObject, ObservableObject, SurfLocationProvidi
     }
 
     func requestOnAppStart() {
+        guard mode == .live else {
+            isUsingFallback = true
+            coordinate = fallback
+            return
+        }
+
         switch authorizationStatus {
         case .notDetermined:
             manager.requestWhenInUseAuthorization()
@@ -79,6 +111,7 @@ extension AppLocationProvider: CLLocationManagerDelegate {
     nonisolated func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
         let status = manager.authorizationStatus
         Task { @MainActor in
+            guard mode == .live else { return }
             authorizationStatus = status
             requestOnAppStart()
         }
@@ -91,6 +124,7 @@ extension AppLocationProvider: CLLocationManagerDelegate {
             longitude: location.coordinate.longitude
         )
         Task { @MainActor in
+            guard mode == .live else { return }
             isUsingFallback = false
             self.coordinate = coordinate
         }
@@ -98,6 +132,7 @@ extension AppLocationProvider: CLLocationManagerDelegate {
 
     nonisolated func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
         Task { @MainActor in
+            guard mode == .live else { return }
             isUsingFallback = true
             coordinate = fallback
         }

@@ -1,0 +1,162 @@
+import SwiftUI
+import WavesDataService
+
+struct NearbySheet: View {
+    let phase: MapViewModel.Phase
+    let localityName: String
+    let summaries: [SurfSummary]
+    let selectedSummary: SurfSummary?
+    let onSelect: (SurfSummary) -> Void
+
+    var body: some View {
+        VStack(spacing: 0) {
+            header
+
+            Divider()
+                .overlay(WavesColor.chip)
+
+            ScrollView {
+                LazyVStack(spacing: 0) {
+                    content
+                }
+                .padding(.horizontal, 16)
+                .padding(.top, 8)
+                .padding(.bottom, 28)
+            }
+            .scrollIndicators(.hidden)
+        }
+        .background(.white)
+    }
+
+    private var header: some View {
+        HStack(alignment: .firstTextBaseline) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text("Nearby beaches")
+                    .font(.bricolage(22, weight: .bold))
+                    .foregroundStyle(WavesColor.ink)
+
+                Text(headerSubtitle)
+                    .font(.hanken(12, weight: .semibold))
+                    .foregroundStyle(WavesColor.muted)
+            }
+
+            Spacer()
+
+            Text("\(summaries.count)")
+                .font(.bricolage(17, weight: .bold))
+                .foregroundStyle(WavesColor.ocean2)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 7)
+                .background(WavesColor.chip)
+                .clipShape(Capsule())
+        }
+        .padding(.horizontal, 20)
+        .padding(.top, 18)
+        .padding(.bottom, 14)
+    }
+
+    @ViewBuilder
+    private var content: some View {
+        switch phase {
+        case .idle, .locating, .loading:
+            skeletonRows
+        case .empty:
+            emptyState
+        case .failed(let message):
+            failureState(message)
+        case .loaded:
+            rows
+        }
+    }
+
+    private var rows: some View {
+        ForEach(summaries, id: \.beach.id) { summary in
+            Button {
+                onSelect(summary)
+            } label: {
+                BeachRow(
+                    summary: summary,
+                    isSelected: selectedSummary?.beach.id == summary.beach.id
+                )
+            }
+            .buttonStyle(.plain)
+
+            if summary.beach.id != summaries.last?.beach.id {
+                Divider()
+                    .padding(.leading, 64)
+                    .overlay(WavesColor.chip)
+            }
+        }
+    }
+
+    private var skeletonRows: some View {
+        ForEach(0..<5, id: \.self) { _ in
+            HStack(spacing: 12) {
+                RoundedRectangle(cornerRadius: 16)
+                    .fill(WavesColor.chip)
+                    .frame(width: 48, height: 48)
+
+                VStack(alignment: .leading, spacing: 8) {
+                    RoundedRectangle(cornerRadius: 4)
+                        .fill(WavesColor.chip)
+                        .frame(width: 150, height: 13)
+                    RoundedRectangle(cornerRadius: 4)
+                        .fill(WavesColor.chip)
+                        .frame(width: 96, height: 10)
+                }
+
+                Spacer()
+
+                RoundedRectangle(cornerRadius: 4)
+                    .fill(WavesColor.chip)
+                    .frame(width: 52, height: 13)
+            }
+            .frame(height: 70)
+            .redacted(reason: .placeholder)
+        }
+    }
+
+    private var emptyState: some View {
+        VStack(spacing: 9) {
+            Image(systemName: "water.waves")
+                .font(.system(size: 24, weight: .semibold))
+                .foregroundStyle(WavesColor.ocean2)
+            Text("No beaches found nearby")
+                .font(.hanken(15, weight: .semibold))
+                .foregroundStyle(WavesColor.ink)
+            Text("Try again closer to the coast.")
+                .font(.hanken(13, weight: .medium))
+                .foregroundStyle(WavesColor.muted)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 34)
+    }
+
+    private func failureState(_ message: String) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Could not load beaches")
+                .font(.hanken(15, weight: .semibold))
+                .foregroundStyle(WavesColor.ink)
+            Text(message)
+                .font(.hanken(13, weight: .medium))
+                .foregroundStyle(WavesColor.muted)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.vertical, 24)
+    }
+
+    private var headerSubtitle: String {
+        switch phase {
+        case .idle, .locating:
+            "Finding your coast"
+        case .loading:
+            "Loading \(localityName)"
+        case .failed:
+            "Needs another try"
+        case .empty:
+            localityName
+        case .loaded:
+            "\(localityName) surf snapshot"
+        }
+    }
+}

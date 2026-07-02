@@ -9,6 +9,24 @@ struct WavesTests {
         _ = ContentView()
     }
 
+    @Test func mapScreenCanBeCreatedWithFixtureDependencies() {
+        _ = MapScreen(
+            service: FixtureSurfDataService(),
+            locationProvider: AppLocationProvider.previewSantaCruz
+        )
+    }
+
+    @Test func unavailableFallbackDoesNotRenderAsUserLocation() {
+        let unavailable = AppLocationProvider.unavailablePreview
+        let fixed = AppLocationProvider.fixedSantaCruz
+
+        #expect(unavailable.searchCoordinate == AppLocationProvider.santaCruzFallback)
+        #expect(unavailable.visibleUserCoordinate == nil)
+        #expect(fixed.searchCoordinate == AppLocationProvider.santaCruzFallback)
+        #expect(fixed.visibleUserCoordinate == AppLocationProvider.santaCruzFallback)
+        #expect(fixed.visibleUserLocationAccessibilityLabel == "Simulated location")
+    }
+
     @Test func formattersMatchDesignHandoffExamples() {
         #expect(SurfFormat.distance(1_287.472) == "0.8 mi")
         #expect(SurfFormat.temperatureFahrenheit(fromCelsius: 15) == "59°")
@@ -82,7 +100,7 @@ struct WavesTests {
     }
 
     @MainActor
-    @Test func mapViewModelRetriesWhenLocationArrivesAfterInitialRequest() async {
+    @Test func mapViewModelRequestsLocationWhenInitialCoordinateIsMissing() async {
         let locationProvider = TestLocationProvider()
         let viewModel = MapViewModel(
             service: FixtureSurfDataService(),
@@ -93,12 +111,7 @@ struct WavesTests {
 
         #expect(viewModel.phase == MapViewModel.Phase.locating)
         #expect(locationProvider.requestCount == 1)
-
-        locationProvider.supply(.init(latitude: 36.9741, longitude: -122.0308))
-        await Task.yield()
-
-        #expect(viewModel.phase == MapViewModel.Phase.loaded)
-        #expect(viewModel.summaries.count == 6)
+        #expect(viewModel.summaries.isEmpty)
     }
 
     @MainActor
@@ -120,6 +133,35 @@ struct WavesTests {
         #expect(viewModel.phase == MapViewModel.Phase.loaded)
         #expect(nearbyRequestCount == 1)
         #expect(summaryRequestCount == 1)
+    }
+
+    @MainActor
+    @Test func mapViewModelIgnoresCancellationErrors() async {
+        let viewModel = MapViewModel(
+            service: CancellingSurfDataService(),
+            locationProvider: AppLocationProvider.previewSantaCruz
+        )
+
+        await viewModel.loadNearby()
+
+        #expect(viewModel.phase == MapViewModel.Phase.loading)
+        #expect(viewModel.summaries.isEmpty)
+    }
+
+    @MainActor
+    @Test func beachDetailViewModelLoadsSurfReportForSelectedBeach() async {
+        let summary = FixtureSurfDataService.sampleSummaries[1]
+        let viewModel = BeachDetailViewModel(
+            summary: summary,
+            service: FixtureSurfDataService()
+        )
+
+        await viewModel.load()
+
+        #expect(viewModel.phase == BeachDetailViewModel.Phase.loaded)
+        #expect(viewModel.report?.location.name == "Steamer Lane")
+        #expect(viewModel.report?.tide?.stationName == "Santa Cruz")
+        #expect(viewModel.report?.hourly.count == 6)
     }
 }
 
@@ -200,5 +242,46 @@ private actor CountingSurfDataService: SurfDataServing {
         horizon: SurfForecastHorizon
     ) async throws -> SurfReport {
         try await base.surfReport(at: coordinate, named: displayName, horizon: horizon)
+    }
+}
+
+private struct CancellingSurfDataService: SurfDataServing {
+    func nearbyBeaches(
+        near coordinate: SurfCoordinate,
+        radiusMeters: Double,
+        limit: Int
+    ) async throws -> [BeachSummary] {
+        throw CancellationError()
+    }
+
+    func searchBeaches(
+        matching query: String,
+        near coordinate: SurfCoordinate?,
+        radiusMeters: Double?,
+        limit: Int
+    ) async throws -> [BeachSummary] {
+        throw CancellationError()
+    }
+
+    func surfSummaries(
+        for beaches: [BeachSummary],
+        horizon: SurfForecastHorizon
+    ) async throws -> [SurfSummary] {
+        throw CancellationError()
+    }
+
+    func surfReport(
+        for beach: BeachSummary,
+        horizon: SurfForecastHorizon
+    ) async throws -> SurfReport {
+        throw CancellationError()
+    }
+
+    func surfReport(
+        at coordinate: SurfCoordinate,
+        named displayName: String?,
+        horizon: SurfForecastHorizon
+    ) async throws -> SurfReport {
+        throw CancellationError()
     }
 }
