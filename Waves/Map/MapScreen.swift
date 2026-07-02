@@ -11,6 +11,7 @@ struct MapScreen: View {
     @State private var sheetDetent = PresentationDetent.fraction(0.22)
     @State private var loadTask: Task<Void, Never>?
     @State private var shouldRecenterOnUserWhenAvailable = false
+    @State private var selectedMapBeachID: String?
 
     init(
         service: any SurfDataServing = SurfDataService(),
@@ -62,22 +63,21 @@ struct MapScreen: View {
     }
 
     private var map: some View {
-        Map(position: $cameraPosition) {
+        Map(position: $cameraPosition, selection: $selectedMapBeachID) {
             ForEach(viewModel.summaries, id: \.beach.id) { summary in
                 Annotation("", coordinate: summary.beach.coordinate.mapCoordinate) {
-                    Button {
-                        withAnimation(.spring(response: 0.32, dampingFraction: 0.86)) {
-                            viewModel.openDetail(for: summary)
-                            cameraPosition = .region(Self.region(center: summary.beach.coordinate.mapCoordinate))
-                        }
-                    } label: {
-                        ScoreAnnotation(
-                            summary: summary,
-                            isSelected: viewModel.selected?.beach.id == summary.beach.id
-                        )
+                    ScoreAnnotation(
+                        summary: summary,
+                        isSelected: viewModel.selected?.beach.id == summary.beach.id
+                    )
+                    .frame(width: 52, height: 58)
+                    .contentShape(Rectangle())
+                    .accessibilityAddTraits(.isButton)
+                    .accessibilityAction {
+                        openBeach(summary)
                     }
-                    .buttonStyle(.plain)
                 }
+                .tag(summary.beach.id)
             }
 
             if let coordinate = locationProvider.visibleUserCoordinate {
@@ -87,6 +87,15 @@ struct MapScreen: View {
             }
         }
         .mapStyle(.standard(elevation: .realistic))
+        .onChange(of: selectedMapBeachID) { _, beachID in
+            guard let beachID,
+                  let summary = viewModel.summaries.first(where: { $0.beach.id == beachID })
+            else {
+                return
+            }
+            selectedMapBeachID = nil
+            openBeach(summary)
+        }
     }
 
     private var topControls: some View {
@@ -126,12 +135,17 @@ struct MapScreen: View {
         NearbySheet(
             phase: viewModel.phase,
             localityName: viewModel.localityName,
-            summaries: viewModel.summaries
+            summaries: viewModel.summaries,
+            onRefresh: refreshNearby
         ) { summary in
-            withAnimation(.spring(response: 0.32, dampingFraction: 0.86)) {
-                viewModel.openDetail(for: summary)
-                cameraPosition = .region(Self.region(center: summary.beach.coordinate.mapCoordinate))
-            }
+            openBeach(summary)
+        }
+    }
+
+    private func openBeach(_ summary: SurfSummary) {
+        withAnimation(.spring(response: 0.32, dampingFraction: 0.86)) {
+            viewModel.openDetail(for: summary)
+            cameraPosition = .region(Self.region(center: summary.beach.coordinate.mapCoordinate))
         }
     }
 
@@ -164,6 +178,13 @@ struct MapScreen: View {
                 recenterOnSelectionIfNeeded()
             }
         }
+    }
+
+    private func refreshNearby() async {
+        loadTask?.cancel()
+        await viewModel.loadNearby()
+        guard !Task.isCancelled else { return }
+        recenterOnSelectionIfNeeded()
     }
 
     private func requestRecenterOnUser() {

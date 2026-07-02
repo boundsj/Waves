@@ -356,6 +356,7 @@ private struct TideCard: View {
 
 private struct TideCurveView: View {
     let tide: TideReport
+    private let eventLabelWidth: CGFloat = 64
 
     var body: some View {
         GeometryReader { proxy in
@@ -408,56 +409,78 @@ private struct TideCurveView: View {
                         .position(currentPoint)
                 }
 
-                HStack {
-                    ForEach(tide.events.prefix(4), id: \.time) { event in
-                        Text("\(event.kind.abbreviation) \(TimeFormat.tideTime.string(from: event.time))")
-                            .font(.hanken(11, weight: event.kind == .high ? .bold : .semibold))
-                            .foregroundStyle(event.kind == .high ? WavesColor.ocean2 : WavesColor.muted)
-                            .frame(maxWidth: .infinity)
-                    }
+                ForEach(tide.events.prefix(4), id: \.time) { event in
+                    let isNext = event.time == nextEvent?.time
+                    Text("\(event.kind.abbreviation) \(TimeFormat.tideTime.string(from: event.time))")
+                        .font(.hanken(11, weight: isNext ? .bold : .semibold))
+                        .foregroundStyle(isNext ? WavesColor.ocean2 : WavesColor.muted)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.75)
+                        .frame(width: eventLabelWidth)
+                        .position(
+                            x: labelXPosition(for: event.time, in: proxy.size),
+                            y: proxy.size.height - 8
+                        )
                 }
-                .frame(maxWidth: .infinity)
-                .position(x: proxy.size.width / 2, y: proxy.size.height - 8)
             }
         }
     }
 
-    private func normalizedPoints(in size: CGSize) -> [CGPoint] {
+    private var nextEvent: TideEvent? {
+        let now = tide.current?.time ?? Date()
+        return tide.events
+            .filter { $0.time > now }
+            .min { $0.time < $1.time }
+    }
+
+    private var heightRange: (min: Double, span: Double) {
         let readings = tide.readings
-        guard let first = readings.first?.time, let last = readings.last?.time else { return [] }
         let minHeight = readings.map(\.heightFeet).min() ?? 0
         let maxHeight = readings.map(\.heightFeet).max() ?? 1
-        let span = max(maxHeight - minHeight, 0.1)
-        let timeSpan = max(last.timeIntervalSince(first), 1)
+        return (minHeight, max(maxHeight - minHeight, 0.1))
+    }
 
+    private func normalizedPoints(in size: CGSize) -> [CGPoint] {
+        let readings = tide.readings
         return readings.map { reading in
-            let x = 8 + reading.time.timeIntervalSince(first) / timeSpan * max(size.width - 16, 1)
-            let yRatio = (reading.heightFeet - minHeight) / span
-            let y = 14 + (1 - yRatio) * max(size.height - 46, 1)
-            return CGPoint(x: x, y: y)
+            CGPoint(
+                x: xPosition(for: reading.time, in: size),
+                y: yPosition(for: reading.heightFeet, in: size)
+            )
         }
     }
 
     private func currentPoint(in size: CGSize) -> CGPoint? {
-        guard let current = tide.current else { return nil }
-        let synthetic = TideReading(time: current.time, heightFeet: current.heightFeet)
-        let readings = (tide.readings + [synthetic]).sorted { $0.time < $1.time }
-        let tempTide = TideReport(
-            stationID: tide.stationID,
-            stationName: tide.stationName,
-            events: tide.events,
-            readings: readings,
-            current: tide.current
+        guard let current = tide.current,
+              let first = tide.readings.first?.time,
+              let last = tide.readings.last?.time,
+              current.time >= first,
+              current.time <= last
+        else {
+            return nil
+        }
+
+        return CGPoint(
+            x: xPosition(for: current.time, in: size),
+            y: yPosition(for: current.heightFeet, in: size)
         )
-        return TideCurveView(tide: tempTide)
-            .normalizedPoints(in: size)
-            .first { abs($0.x - xPosition(for: current.time, in: size)) < 0.5 }
     }
 
     private func xPosition(for time: Date, in size: CGSize) -> CGFloat {
         guard let first = tide.readings.first?.time, let last = tide.readings.last?.time else { return 8 }
         let timeSpan = max(last.timeIntervalSince(first), 1)
-        return 8 + time.timeIntervalSince(first) / timeSpan * max(size.width - 16, 1)
+        let progress = min(max(time.timeIntervalSince(first) / timeSpan, 0), 1)
+        return 8 + progress * max(size.width - 16, 1)
+    }
+
+    private func labelXPosition(for time: Date, in size: CGSize) -> CGFloat {
+        min(max(xPosition(for: time, in: size), eventLabelWidth / 2), max(size.width - eventLabelWidth / 2, eventLabelWidth / 2))
+    }
+
+    private func yPosition(for heightFeet: Double, in size: CGSize) -> CGFloat {
+        let range = heightRange
+        let yRatio = min(max((heightFeet - range.min) / range.span, 0), 1)
+        return 14 + (1 - yRatio) * max(size.height - 46, 1)
     }
 }
 

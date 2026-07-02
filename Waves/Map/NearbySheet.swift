@@ -5,6 +5,7 @@ struct NearbySheet: View {
     let phase: MapViewModel.Phase
     let localityName: String
     let summaries: [SurfSummary]
+    let onRefresh: () async -> Void
     let onSelect: (SurfSummary) -> Void
 
     var body: some View {
@@ -23,6 +24,9 @@ struct NearbySheet: View {
                 .padding(.bottom, 28)
             }
             .scrollIndicators(.hidden)
+            .refreshable {
+                await onRefresh()
+            }
         }
         .background(.white)
     }
