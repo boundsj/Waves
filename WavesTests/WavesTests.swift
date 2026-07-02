@@ -184,6 +184,21 @@ struct WavesTests {
     }
 
     @MainActor
+    @Test func mapViewModelOpeningBeachDetailSelectsAndPresentsDetail() {
+        let viewModel = MapViewModel(
+            service: FixtureSurfDataService(),
+            locationProvider: AppLocationProvider.previewSantaCruz
+        )
+        let summary = FixtureSurfDataService.sampleSummaries[1]
+
+        viewModel.openDetail(for: summary)
+
+        #expect(viewModel.selected?.beach.id == summary.beach.id)
+        #expect(viewModel.detailSummary?.beach.id == summary.beach.id)
+        #expect(viewModel.isShowingDetail)
+    }
+
+    @MainActor
     @Test func beachDetailViewModelLoadsSurfReportForSelectedBeach() async {
         let summary = FixtureSurfDataService.sampleSummaries[1]
         let viewModel = BeachDetailViewModel(

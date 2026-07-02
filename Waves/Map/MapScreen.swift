@@ -10,8 +10,6 @@ struct MapScreen: View {
     @State private var cameraPosition: MapCameraPosition
     @State private var sheetDetent = PresentationDetent.fraction(0.22)
     @State private var loadTask: Task<Void, Never>?
-    @State private var detailSummary: SurfSummary?
-    @State private var isShowingDetail = false
     @State private var shouldRecenterOnUserWhenAvailable = false
 
     init(
@@ -45,15 +43,20 @@ struct MapScreen: View {
             .modifier(
                 NearbySheetPresenter(
                     isPresented: Binding(
-                        get: { isShowingDetail == false },
+                        get: { viewModel.isShowingDetail == false },
                         set: { _ in }
                     ),
                     detent: $sheetDetent,
                     sheet: sheet
                 )
             )
-            .navigationDestination(isPresented: $isShowingDetail) {
-                if let detailSummary {
+            .navigationDestination(
+                isPresented: Binding(
+                    get: { viewModel.isShowingDetail },
+                    set: { viewModel.isShowingDetail = $0 }
+                )
+            ) {
+                if let detailSummary = viewModel.detailSummary {
                     BeachDetailScreen(summary: detailSummary, service: service)
                 }
             }
@@ -66,7 +69,7 @@ struct MapScreen: View {
                 Annotation(summary.beach.name, coordinate: summary.beach.coordinate.mapCoordinate) {
                     Button {
                         withAnimation(.spring(response: 0.32, dampingFraction: 0.86)) {
-                            viewModel.selected = summary
+                            viewModel.openDetail(for: summary)
                             cameraPosition = .region(Self.region(center: summary.beach.coordinate.mapCoordinate))
                         }
                     } label: {
@@ -133,11 +136,9 @@ struct MapScreen: View {
             selectedSummary: viewModel.selected
         ) { summary in
             withAnimation(.spring(response: 0.32, dampingFraction: 0.86)) {
-                viewModel.selected = summary
+                viewModel.openDetail(for: summary)
                 cameraPosition = .region(Self.region(center: summary.beach.coordinate.mapCoordinate))
             }
-            detailSummary = summary
-            isShowingDetail = true
         }
     }
 

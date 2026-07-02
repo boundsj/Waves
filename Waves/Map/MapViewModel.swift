@@ -20,6 +20,8 @@ final class MapViewModel {
     var phase: Phase = .idle
     var summaries: [SurfSummary] = []
     var selected: SurfSummary?
+    var detailSummary: SurfSummary?
+    var isShowingDetail = false
     var localityName = "Santa Cruz"
 
     init(
@@ -41,6 +43,12 @@ final class MapViewModel {
         }
 
         await loadNearby(near: center)
+    }
+
+    func openDetail(for summary: SurfSummary) {
+        selected = summary
+        detailSummary = summary
+        isShowingDetail = true
     }
 
     private func loadNearby(near center: SurfCoordinate) async {
