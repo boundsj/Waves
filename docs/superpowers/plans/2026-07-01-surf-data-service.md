@@ -2,6 +2,15 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
+> [!IMPORTANT]
+> Historical toolchain note: this plan was written against the author's local
+> Xcode beta setup. If a learner or agent is running standard release Xcode at
+> `/Applications/Xcode.app`, especially with iOS 26 rather than iOS 27, follow
+> the current setup guidance in `README.md` and
+> `docs/AGENT_XCODE_TEACHING_GUIDE.md`: inspect the installed SDKs, adapt
+> `Project.swift` deployment targets and the Makefile `XCODE` default if needed,
+> regenerate with Tuist, and do not edit generated Xcode files.
+
 **Goal:** Build a reusable Tuist module that exposes an actor-based API for nearby beach discovery and surf/weather reports without requiring a custom backend.
 
 **Architecture:** Add a `WavesDataService` framework target plus `WavesDataServiceTests`. The public API is a `SurfDataServing` protocol and `SurfDataService` actor that coordinate MapKit beach search, Open-Meteo marine forecasts, Open-Meteo weather forecasts, and optional NOAA CO-OPS tide predictions behind small provider protocols.
@@ -32,13 +41,20 @@
 
 ## Command Convention
 
-Run all commands from the repository root. Raw Tuist and xcodebuild commands must use the pinned beta toolchain:
+Run all commands from the repository root. In the original implementation
+session, raw Tuist and xcodebuild commands used the author's pinned beta
+toolchain:
 
 ```bash
 DEVELOPER_DIR="/Applications/Xcode-beta.app/Contents/Developer"
 ```
 
-The command blocks below include this prefix. Focused xcodebuild selectors must use colon syntax, for example `-only-testing:WavesDataServiceTests/SurfModelTests`.
+The command blocks below include this prefix as historical evidence from that
+machine. For a learner's standard Xcode setup, replace it with
+`/Applications/Xcode.app/Contents/Developer` only after also checking that
+`Project.swift` deployment targets match the installed SDKs. Focused xcodebuild
+selectors must use colon syntax, for example
+`-only-testing:WavesDataServiceTests/SurfModelTests`.
 
 ## Example API Calls Verified
 

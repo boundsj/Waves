@@ -143,6 +143,17 @@ DEVELOPER_DIR=/Applications/Xcode-beta.app/Contents/Developer xcodebuild -versio
 Do not hard-code those versions as universal truth. Treat them as examples of
 what this repo was developed against. Always verify the current machine.
 
+> [!IMPORTANT]
+> Agent/toolchain callout: many learners will have standard release Xcode at
+> `/Applications/Xcode.app`, not `/Applications/Xcode-beta.app`. They may also
+> have an iOS 26 simulator/runtime rather than iOS 27. In that situation, do not
+> force the learner to install the original author's beta toolchain just to use
+> this as a teaching project. Inspect `xcodebuild -version`,
+> `xcodebuild -showsdks`, and `xcrun simctl list runtimes`, then deliberately
+> adapt `Project.swift` and `Makefile` to the installed Xcode. The important
+> lesson is that Tuist manifests are the source of truth and should match the
+> toolchain in front of you.
+
 ## Tuist Is The Source Of Xcode Truth
 
 There is no committed `Waves.xcodeproj` or `Waves.xcworkspace`. That is correct.
@@ -184,7 +195,9 @@ tuist clean
 ```
 
 Prefer the Makefile for normal use because it encodes the repo's current Xcode
-and destination assumptions.
+and destination assumptions. If those assumptions do not match the learner's
+machine, update the Makefile and manifest explicitly, regenerate, and explain
+why.
 
 ## Project.swift Targets
 
@@ -216,6 +229,15 @@ let deploymentTargets: DeploymentTargets = .multiplatform(
 This is important for setup. A Mac with older Xcode or older simulator runtimes
 may not be able to build all destinations. That is a toolchain mismatch, not
 necessarily a source-code bug. Verify Xcode first.
+
+> [!IMPORTANT]
+> For a standard release Xcode setup, the right fix may be to change this
+> manifest, not the generated workspace. If `xcodebuild -showsdks` shows iOS 26
+> but not iOS 27, lower the iOS deployment target to a supported 26.x value. Do
+> the same for visionOS if that destination remains enabled. If the learner's
+> Xcode does not include a needed platform SDK, temporarily remove that
+> destination from `destinations` for the lesson. Regenerate with
+> `make generate` afterward.
 
 The app target uses:
 
@@ -249,6 +271,19 @@ XCODE ?= /Applications/Xcode-beta.app
 export DEVELOPER_DIR := $(XCODE)/Contents/Developer
 ```
 
+> [!IMPORTANT]
+> If `/Applications/Xcode-beta.app` does not exist and the learner is using
+> standard Xcode, change the Makefile default to:
+>
+> ```make
+> XCODE ?= /Applications/Xcode.app
+> ```
+>
+> If release Xcode is also older than the deployment targets in `Project.swift`,
+> update the manifest too. Overriding `XCODE` on the command line is fine for a
+> one-off build; changing the Makefile is clearer when the goal is to teach a
+> reproducible setup for that learner's machine.
+
 The default build destination is macOS. The comment explains why: on the
 original machine, iOS 27 simulator runtime availability could lag the manifest,
 while macOS builds were the reliable local path.
@@ -275,37 +310,54 @@ make test
 # Use release Xcode instead of beta if it supports the manifest targets.
 make build XCODE=/Applications/Xcode.app
 
+# For a learner whose release Xcode is the intended baseline, first confirm
+# what it supports. Then edit Makefile and Project.swift if needed.
+xcodebuild -version
+xcodebuild -showsdks
+xcrun simctl list runtimes
+
 # Try an iOS simulator destination when the correct runtime exists.
 make test DESTINATION='platform=iOS Simulator,name=iPhone 17 Pro'
 ```
 
 If `make build` fails before compiling Swift, inspect `XCODE`, `DEVELOPER_DIR`,
-the deployment targets, and installed simulator runtimes before editing source.
+the deployment targets, and installed simulator runtimes before editing app
+source. For learning-project setup, it is acceptable to lower deployment targets
+or remove unavailable destinations when that is the explicit adaptation needed
+for the user's installed Xcode.
 
 ## Fresh Mac Setup Checklist
 
 For a new Mac, do this in order:
 
 1. Install Xcode from Apple.
-2. If the manifest still targets pre-release platform versions, install the
-   matching Xcode beta too.
+2. Decide whether this checkout should target the installed release Xcode or a
+   beta Xcode. For most learners, prefer adapting `Project.swift` and
+   `Makefile` to the installed release Xcode instead of requiring the beta.
 3. Launch Xcode once and accept license prompts.
 4. Install command line tools if needed.
 5. Install Tuist.
 6. Clone the repository.
 7. Run `tuist version`.
-8. Run `xcodebuild -version`.
-9. Run `make help`.
-10. Run `make generate`.
-11. Open with `make open`.
-12. Build with `make build`.
-13. Test the app scheme with `make test`.
-14. Test the data-service scheme with `make test SCHEME=WavesDataService`.
+8. Run `xcodebuild -version`, `xcodebuild -showsdks`, and
+   `xcrun simctl list runtimes`.
+9. If needed, update `Makefile` from `/Applications/Xcode-beta.app` to
+   `/Applications/Xcode.app`.
+10. If needed, update `Project.swift` deployment targets from iOS/visionOS 27 to
+    versions supported by the installed Xcode, often iOS 26.x for Xcode 26.
+11. Run `make help`.
+12. Run `make generate`.
+13. Open with `make open`.
+14. Build with `make build`.
+15. Test the app scheme with `make test`.
+16. Test the data-service scheme with `make test SCHEME=WavesDataService`.
 
 Commands:
 
 ```bash
 xcodebuild -version
+xcodebuild -showsdks
+xcrun simctl list runtimes
 xcode-select -p
 tuist version
 make help
@@ -329,15 +381,19 @@ sudo xcode-select -s /Applications/Xcode.app/Contents/Developer
 ```
 
 For this repo, the Makefile can override Xcode without changing global
-`xcode-select`:
+`xcode-select`. Use the path that matches the learner's installed toolchain:
 
 ```bash
+make build XCODE=/Applications/Xcode.app
+make test XCODE=/Applications/Xcode.app
 make build XCODE=/Applications/Xcode-beta.app
 make test XCODE=/Applications/Xcode-beta.app
 ```
 
 That local override is usually safer than changing the global developer
-directory for the whole machine.
+directory for the whole machine. If release Xcode is the intended baseline for
+the lesson, change the Makefile default instead of repeating the override in
+every command.
 
 ## Getting The App Running
 
@@ -1200,8 +1256,14 @@ machine. Override it:
 make build XCODE=/Applications/Xcode.app
 ```
 
-Only do this if that Xcode version supports the deployment targets in
-`Project.swift`.
+If that Xcode version does not support the deployment targets in
+`Project.swift`, make an explicit learning-toolchain adaptation:
+
+1. Set `XCODE ?= /Applications/Xcode.app` in `Makefile`.
+2. Lower unsupported deployment targets in `Project.swift`, usually from
+   iOS/visionOS 27 to the installed 26.x SDK line for Xcode 26.
+3. Remove unsupported destinations only if the lesson does not need them.
+4. Run `make generate`.
 
 ```text
 Unable to find a destination matching the provided destination specifier
@@ -1214,9 +1276,12 @@ destination or install the matching simulator runtime.
 The iOS deployment target is newer than this Xcode supports
 ```
 
-Install the matching Xcode beta or deliberately lower deployment targets in
-`Project.swift`. Do not lower deployment targets as a hidden fix. It is a
-project decision.
+For this learning project, prefer deliberately lowering deployment targets in
+`Project.swift` to match the learner's installed release Xcode. Installing the
+matching Xcode beta is valid when the lesson is specifically about that beta
+SDK, but it should not be the default requirement for setup. Do not lower
+deployment targets as a hidden fix; name it as a project/toolchain adaptation
+and regenerate the workspace.
 
 ```text
 No such module 'WavesDataService'
@@ -1414,6 +1479,8 @@ Do not blindly copy:
 - Open-Meteo field lists unless your domain needs those fields.
 - Xcode beta deployment targets unless your new app truly targets those OS
   versions.
+- The `/Applications/Xcode-beta.app` Makefile default unless the learner is
+  actually using beta Xcode.
 
 ## Reference Architecture For A New App
 
@@ -1507,7 +1574,9 @@ When working in this repository:
   changes.
 - Do not add accounts, subscriptions, servers, or persistence until a real
   product requirement exists.
-- Do not silently lower deployment targets to make your local Xcode happy.
+- Do not silently lower deployment targets. Do lower them deliberately when the
+  task is to make the teaching project work with the learner's installed release
+  Xcode, and explain the toolchain evidence.
 - Do not commit generated Xcode workspaces or derived data.
 
 ## Main Tradeoffs In This Project
@@ -1636,16 +1705,20 @@ Before saying the project is set up:
 
 1. Confirm `tuist version`.
 2. Confirm `xcodebuild -version`.
-3. Confirm the selected Xcode supports `Project.swift` deployment targets.
-4. Run `make help`.
-5. Run `make generate`.
-6. Confirm `Waves.xcworkspace` exists locally.
-7. Run `make build` or explain exactly why it cannot run on the current machine.
-8. Run `make test` or explain exactly why it cannot run on the current machine.
-9. Run `make test SCHEME=WavesDataService` or explain exactly why it cannot run
+3. Confirm `xcodebuild -showsdks`.
+4. Confirm `xcrun simctl list runtimes` if an iOS simulator destination is
+   involved.
+5. Confirm the selected Xcode supports `Project.swift` deployment targets, or
+   explicitly adapt `Project.swift` and `Makefile` to the installed Xcode.
+6. Run `make help`.
+7. Run `make generate`.
+8. Confirm `Waves.xcworkspace` exists locally.
+9. Run `make build` or explain exactly why it cannot run on the current machine.
+10. Run `make test` or explain exactly why it cannot run on the current machine.
+11. Run `make test SCHEME=WavesDataService` or explain exactly why it cannot run
    on the current machine.
-10. Report the exact command outputs that prove setup status.
-11. Do not commit generated workspace, derived data, or `.xcresult` bundles.
+12. Report the exact command outputs that prove setup status.
+13. Do not commit generated workspace, derived data, or `.xcresult` bundles.
 
 Before saying a code change is complete:
 

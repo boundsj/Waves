@@ -2,6 +2,15 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
+> [!IMPORTANT]
+> Historical toolchain note: this plan was written against the author's local
+> Xcode/Tuist setup. If a learner or agent is running standard release Xcode at
+> `/Applications/Xcode.app`, especially with iOS 26 rather than iOS 27, follow
+> the current setup guidance in `README.md` and
+> `docs/AGENT_XCODE_TEACHING_GUIDE.md`: inspect the installed SDKs, adapt
+> `Project.swift` deployment targets and the Makefile `XCODE` default if needed,
+> regenerate with Tuist, and do not edit generated Xcode files.
+
 **Goal:** Replace the surf-service harness with the full Map + Nearby sheet + Beach detail experience specified in `/Users/jesse/Developer/contexts/Waves/design_handoff`.
 
 **Architecture:** Keep the app SwiftUI-native: `WavesApp` wires one `SurfDataServing`, `MapScreen` owns a `@State` `MapViewModel`, and detail navigation loads a `SurfReport` through `BeachDetailViewModel`. Presentation mapping lives in small formatter/style files so views bind real `WavesDataService` models without reimplementing service scoring rules.
