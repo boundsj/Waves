@@ -60,9 +60,17 @@ let project = Project(
             bundleId: "devplaceholder.$(PROJECT_UNIQUE_VALUE:identifier).$(PRODUCT_NAME:identifier)",
             deploymentTargets: deploymentTargets,
             infoPlist: .extendingDefault(with: [
+                "UIAppFonts": .array([
+                    .string("BricolageGrotesque-Bold.ttf"),
+                    .string("HankenGrotesk-Regular.ttf"),
+                    .string("HankenGrotesk-Medium.ttf"),
+                    .string("HankenGrotesk-SemiBold.ttf"),
+                    .string("HankenGrotesk-Bold.ttf"),
+                ]),
                 "UILaunchScreen": .dictionary([:]),
             ]),
             sources: ["Waves/**"],
+            resources: ["Waves/Resources/**"],
             dependencies: [.target(name: "WavesDataService")],
             settings: .settings(base: baseAppSettings)
         ),

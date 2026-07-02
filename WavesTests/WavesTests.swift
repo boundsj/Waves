@@ -1,4 +1,5 @@
 import Combine
+import Foundation
 import Testing
 import WavesDataService
 @testable import Waves
@@ -33,6 +34,12 @@ struct WavesTests {
         #expect(SurfFormat.temperatureFahrenheit(68.2) == "68°")
         #expect(SurfFormat.waveRange(WaveHeightRange(minFeet: 3.6, maxFeet: 5.7)) == "4–6 ft")
         #expect(SurfFormat.compass(315) == "NW")
+    }
+
+    @Test func bundledDesignFontsAreAvailable() {
+        for fontName in AppFontRegistry.bundledFontNames {
+            #expect(Bundle.main.url(forResource: fontName, withExtension: "ttf") != nil)
+        }
     }
 
     @Test func optionalFormattersUseEmDashFallbacks() {

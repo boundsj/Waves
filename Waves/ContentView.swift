@@ -7,6 +7,7 @@ struct WavesApp: App {
     private let service: any SurfDataServing
 
     init() {
+        AppFontRegistry.registerBundledFonts()
         let configuration = AppRuntimeConfiguration.current
         _locationProvider = StateObject(wrappedValue: configuration.locationProvider)
         service = configuration.service

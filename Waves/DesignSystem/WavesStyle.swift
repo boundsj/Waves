@@ -35,10 +35,23 @@ extension Color {
 
 extension Font {
     static func bricolage(_ size: CGFloat, weight: Weight = .bold) -> Font {
-        .custom("Bricolage Grotesque", size: size).weight(weight)
+        .custom("BricolageGrotesque-14ptBold", size: size)
     }
 
     static func hanken(_ size: CGFloat, weight: Weight = .medium) -> Font {
-        .custom("Hanken Grotesk", size: size).weight(weight)
+        .custom(hankenFontName(for: weight), size: size)
+    }
+
+    private static func hankenFontName(for weight: Weight) -> String {
+        if weight == .bold {
+            return "HankenGrotesk-Bold"
+        }
+        if weight == .semibold {
+            return "HankenGrotesk-SemiBold"
+        }
+        if weight == .medium {
+            return "HankenGrotesk-Medium"
+        }
+        return "HankenGrotesk-Regular"
     }
 }
