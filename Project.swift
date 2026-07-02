@@ -60,8 +60,19 @@ let project = Project(
             product: .app,
             bundleId: "devplaceholder.$(PROJECT_UNIQUE_VALUE:identifier).$(PRODUCT_NAME:identifier)",
             deploymentTargets: deploymentTargets,
-            infoPlist: .extendingDefault(with: [:]),
-            sources: ["Waves/**/*.swift"],
+            infoPlist: .extendingDefault(with: [
+                "UIAppFonts": .array([
+                    .string("BricolageGrotesque-Bold.ttf"),
+                    .string("HankenGrotesk-Regular.ttf"),
+                    .string("HankenGrotesk-Medium.ttf"),
+                    .string("HankenGrotesk-SemiBold.ttf"),
+                    .string("HankenGrotesk-Bold.ttf"),
+                ]),
+                "NSLocationUsageDescription": "Waves uses your location to find nearby beaches and surf conditions.",
+                "NSLocationWhenInUseUsageDescription": "Waves uses your location to find nearby beaches and surf conditions.",
+                "UILaunchScreen": .dictionary([:]),
+            ]),
+            sources: ["Waves/**"],
             resources: ["Waves/Resources/**"],
             dependencies: [.target(name: "WavesDataService")],
             settings: .settings(base: baseAppSettings)

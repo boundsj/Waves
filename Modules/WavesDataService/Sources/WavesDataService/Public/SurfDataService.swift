@@ -1,48 +1,47 @@
 import Foundation
 
 public actor SurfDataService: SurfDataServing {
-    private let beachSearch: any BeachSearching
     private let marineProvider: any MarineForecastProviding
     private let weatherProvider: any WeatherForecastProviding
     private let tideProvider: any TideProviding
     private let clock: any SurfClock
     private let scoreProvider: SurfScoreProvider
     private let reportCache: InMemorySurfReportCache
+    private let surfSpotCatalog: SurfSpotCatalog
 
     public init(
-        beachSearch: any BeachSearching = MapKitBeachSearchClient(),
         marineProvider: any MarineForecastProviding = OpenMeteoMarineClient(),
         weatherProvider: any WeatherForecastProviding = OpenMeteoWeatherClient(),
         tideProvider: any TideProviding = NOAACoopsTideClient(),
         clock: any SurfClock = SystemSurfClock()
     ) {
         self.init(
-            beachSearch: beachSearch,
             marineProvider: marineProvider,
             weatherProvider: weatherProvider,
             tideProvider: tideProvider,
             clock: clock,
             scoreProvider: SurfScoreProvider(),
-            reportCache: InMemorySurfReportCache()
+            reportCache: InMemorySurfReportCache(),
+            surfSpotCatalog: .live
         )
     }
 
     init(
-        beachSearch: any BeachSearching,
         marineProvider: any MarineForecastProviding,
         weatherProvider: any WeatherForecastProviding,
         tideProvider: any TideProviding,
         clock: any SurfClock,
         scoreProvider: SurfScoreProvider,
-        reportCache: InMemorySurfReportCache
+        reportCache: InMemorySurfReportCache,
+        surfSpotCatalog: SurfSpotCatalog = .live
     ) {
-        self.beachSearch = beachSearch
         self.marineProvider = marineProvider
         self.weatherProvider = weatherProvider
         self.tideProvider = tideProvider
         self.clock = clock
         self.scoreProvider = scoreProvider
         self.reportCache = reportCache
+        self.surfSpotCatalog = surfSpotCatalog
     }
 
     public func nearbyBeaches(
@@ -50,7 +49,7 @@ public actor SurfDataService: SurfDataServing {
         radiusMeters: Double,
         limit: Int
     ) async throws -> [BeachSummary] {
-        try await beachSearch.beaches(
+        surfSpotCatalog.beaches(
             near: coordinate,
             radiusMeters: clampedRadius(radiusMeters),
             limit: clampedLimit(limit)
@@ -68,7 +67,7 @@ public actor SurfDataService: SurfDataServing {
             return []
         }
 
-        return try await beachSearch.searchBeaches(
+        return surfSpotCatalog.searchBeaches(
             matching: trimmedQuery,
             near: coordinate,
             radiusMeters: radiusMeters.map(clampedRadius),

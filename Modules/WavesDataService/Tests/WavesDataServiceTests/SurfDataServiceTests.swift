@@ -3,25 +3,34 @@ import Testing
 @testable import WavesDataService
 
 struct SurfDataServiceTests {
-    @Test func nearbyBeachesDelegatesWithClampedInputs() async throws {
-        let beachSearch = FakeBeachSearch(beaches: [SurfServiceSamples.beach])
-        let service = SurfServiceSamples.service(beachSearch: beachSearch)
+    @Test func nearbyBeachesComeFromSurfSpotCatalog() async throws {
+        let service = SurfServiceSamples.service()
 
         let beaches = try await service.nearbyBeaches(
-            near: SurfServiceSamples.coordinate,
-            radiusMeters: 50,
-            limit: 500
+            near: SurfServiceSamples.solanaBeachCoordinate,
+            radiusMeters: 80_467,
+            limit: 6
         )
 
-        #expect(beaches == [SurfServiceSamples.beach])
-        #expect(await beachSearch.nearbyCallCount == 1)
-        #expect(await beachSearch.lastNearbyRadius == 500)
-        #expect(await beachSearch.lastNearbyLimit == 50)
+        #expect(beaches.contains { $0.name == "Pizza Port" } == false)
+        #expect(beaches.contains { $0.name == "Solana Beach" })
+        #expect(beaches.allSatisfy { $0.source == .surfSpotCatalog })
+    }
+
+    @Test func nearbyBeachesReturnsEmptyWhenNoCatalogSpotsAreWithinRadius() async throws {
+        let service = SurfServiceSamples.service()
+
+        let beaches = try await service.nearbyBeaches(
+            near: SurfCoordinate(latitude: 39.0997, longitude: -94.5786),
+            radiusMeters: 40_234,
+            limit: 6
+        )
+
+        #expect(beaches.isEmpty)
     }
 
     @Test func searchBeachesReturnsEmptyForBlankQuery() async throws {
-        let beachSearch = FakeBeachSearch(beaches: [SurfServiceSamples.beach])
-        let service = SurfServiceSamples.service(beachSearch: beachSearch)
+        let service = SurfServiceSamples.service()
 
         let beaches = try await service.searchBeaches(
             matching: "  ",
@@ -31,7 +40,47 @@ struct SurfDataServiceTests {
         )
 
         #expect(beaches.isEmpty)
-        #expect(await beachSearch.searchCallCount == 0)
+    }
+
+    @Test func searchBeachesOnlyReturnsCatalogSurfSpots() async throws {
+        let service = SurfServiceSamples.service()
+
+        let solanaMatches = try await service.searchBeaches(
+            matching: "solana",
+            near: SurfServiceSamples.solanaBeachCoordinate,
+            radiusMeters: 80_467,
+            limit: 10
+        )
+        let pizzaMatches = try await service.searchBeaches(
+            matching: "pizza",
+            near: SurfServiceSamples.solanaBeachCoordinate,
+            radiusMeters: 80_467,
+            limit: 10
+        )
+
+        #expect(solanaMatches.map(\.name) == ["Solana Beach"])
+        #expect(solanaMatches.allSatisfy { $0.source == .surfSpotCatalog })
+        #expect(pizzaMatches.isEmpty)
+    }
+
+    @Test func searchBeachesNormalizesPunctuationInCatalogNames() async throws {
+        let service = SurfServiceSamples.service()
+
+        let swamisMatches = try await service.searchBeaches(
+            matching: "swamis",
+            near: SurfServiceSamples.solanaBeachCoordinate,
+            radiusMeters: 80_467,
+            limit: 10
+        )
+        let blacksMatches = try await service.searchBeaches(
+            matching: "blacks beach",
+            near: SurfServiceSamples.solanaBeachCoordinate,
+            radiusMeters: 80_467,
+            limit: 10
+        )
+
+        #expect(swamisMatches.map(\.name) == ["Swami's"])
+        #expect(blacksMatches.map(\.name) == ["Black's Beach"])
     }
 
     @Test func reportCombinesMarineWeatherAndTide() async throws {
@@ -249,6 +298,7 @@ struct SurfDataServiceTests {
 private enum SurfServiceSamples {
     static let now = Date(timeIntervalSince1970: 1_788_200_000)
     static let coordinate = SurfCoordinate(latitude: 37.7594, longitude: -122.5107)
+    static let solanaBeachCoordinate = SurfCoordinate(latitude: 32.9912, longitude: -117.2711)
     static let beach = BeachSummary(
         id: "mapkit:I123",
         name: "Ocean Beach",
@@ -300,14 +350,12 @@ private enum SurfServiceSamples {
     }
 
     static func service(
-        beachSearch: FakeBeachSearch = FakeBeachSearch(beaches: [beach]),
         marineProvider: FakeMarineProvider = FakeMarineProvider(forecast: marine),
         weatherProvider: FakeWeatherProvider = FakeWeatherProvider(forecast: weather),
         tideProvider: FakeTideProvider = FakeTideProvider(report: tide),
         clock: any SurfClock = FixedSurfClock(date: now)
     ) -> SurfDataService {
         SurfDataService(
-            beachSearch: beachSearch,
             marineProvider: marineProvider,
             weatherProvider: weatherProvider,
             tideProvider: tideProvider,
@@ -390,39 +438,6 @@ private final class MutableSurfClock: SurfClock, @unchecked Sendable {
         lock.withLock {
             date
         }
-    }
-}
-
-private actor FakeBeachSearch: BeachSearching {
-    let beaches: [BeachSummary]
-    var nearbyCallCount = 0
-    var searchCallCount = 0
-    var lastNearbyRadius: Double?
-    var lastNearbyLimit: Int?
-
-    init(beaches: [BeachSummary]) {
-        self.beaches = beaches
-    }
-
-    func beaches(
-        near coordinate: SurfCoordinate,
-        radiusMeters: Double,
-        limit: Int
-    ) async throws -> [BeachSummary] {
-        nearbyCallCount += 1
-        lastNearbyRadius = radiusMeters
-        lastNearbyLimit = limit
-        return beaches
-    }
-
-    func searchBeaches(
-        matching query: String,
-        near coordinate: SurfCoordinate?,
-        radiusMeters: Double?,
-        limit: Int
-    ) async throws -> [BeachSummary] {
-        searchCallCount += 1
-        return beaches
     }
 }
 
