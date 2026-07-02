@@ -18,6 +18,7 @@ let baseAppSettings: SettingsDictionary = [
     "ENABLE_APP_SANDBOX": "YES",
     "ENABLE_PREVIEWS": "YES",
     "ENABLE_USER_SELECTED_FILES": "readonly",
+    "ASSETCATALOG_COMPILER_APPICON_NAME": "AppIcon",
     "INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphoneos*]": "YES",
     "INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphonesimulator*]": "YES",
     "INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents[sdk=iphoneos*]": "YES",
@@ -60,7 +61,8 @@ let project = Project(
             bundleId: "devplaceholder.$(PROJECT_UNIQUE_VALUE:identifier).$(PRODUCT_NAME:identifier)",
             deploymentTargets: deploymentTargets,
             infoPlist: .extendingDefault(with: [:]),
-            sources: ["Waves/**"],
+            sources: ["Waves/**/*.swift"],
+            resources: ["Waves/Resources/**"],
             dependencies: [.target(name: "WavesDataService")],
             settings: .settings(base: baseAppSettings)
         ),
