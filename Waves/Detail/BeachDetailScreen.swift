@@ -2,7 +2,6 @@ import SwiftUI
 import WavesDataService
 
 struct BeachDetailScreen: View {
-    @Environment(\.dismiss) private var dismiss
     @State private var viewModel: BeachDetailViewModel
 
     init(summary: SurfSummary, service: any SurfDataServing = SurfDataService()) {
@@ -38,7 +37,10 @@ struct BeachDetailScreen: View {
             }
             .ignoresSafeArea(edges: .top)
         }
-        .navigationBarBackButtonHidden()
+        .navigationTitle(viewModel.summary.beach.name)
+        #if os(iOS)
+        .navigationBarTitleDisplayMode(.inline)
+        #endif
         .task {
             await viewModel.load()
         }
@@ -67,9 +69,6 @@ struct BeachDetailScreen: View {
 
             VStack {
                 HStack {
-                    GlassCircleButton(systemName: "chevron.left") {
-                        dismiss()
-                    }
                     Spacer()
                     GlassCircleButton(systemName: "heart") {}
                 }

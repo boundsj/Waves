@@ -184,7 +184,7 @@ struct WavesTests {
     }
 
     @MainActor
-    @Test func mapViewModelOpeningBeachDetailSelectsAndPresentsDetail() {
+    @Test func mapViewModelOpeningBeachDetailPushesOntoNavigationPath() {
         let viewModel = MapViewModel(
             service: FixtureSurfDataService(),
             locationProvider: AppLocationProvider.previewSantaCruz
@@ -195,7 +195,7 @@ struct WavesTests {
 
         #expect(viewModel.selected?.beach.id == summary.beach.id)
         #expect(viewModel.detailSummary?.beach.id == summary.beach.id)
-        #expect(viewModel.isShowingDetail)
+        #expect(viewModel.navigationPath == [.beachDetail(summary.beach.id)])
     }
 
     @MainActor

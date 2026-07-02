@@ -14,6 +14,10 @@ final class MapViewModel {
         case failed(String)
     }
 
+    enum NavigationRoute: Hashable {
+        case beachDetail(String)
+    }
+
     @ObservationIgnored private let service: any SurfDataServing
     @ObservationIgnored private let locationProvider: any SurfLocationProviding
 
@@ -21,7 +25,7 @@ final class MapViewModel {
     var summaries: [SurfSummary] = []
     var selected: SurfSummary?
     var detailSummary: SurfSummary?
-    var isShowingDetail = false
+    var navigationPath: [NavigationRoute] = []
     var localityName = "Santa Cruz"
 
     init(
@@ -48,7 +52,17 @@ final class MapViewModel {
     func openDetail(for summary: SurfSummary) {
         selected = summary
         detailSummary = summary
-        isShowingDetail = true
+        navigationPath = [.beachDetail(summary.beach.id)]
+    }
+
+    func detailSummary(for route: NavigationRoute) -> SurfSummary? {
+        switch route {
+        case let .beachDetail(id):
+            if detailSummary?.beach.id == id {
+                return detailSummary
+            }
+            return summaries.first { $0.beach.id == id }
+        }
     }
 
     private func loadNearby(near center: SurfCoordinate) async {

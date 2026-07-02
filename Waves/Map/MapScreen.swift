@@ -24,7 +24,10 @@ struct MapScreen: View {
     }
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: Binding(
+            get: { viewModel.navigationPath },
+            set: { viewModel.navigationPath = $0 }
+        )) {
             ZStack(alignment: .top) {
                 map
                 topControls
@@ -43,20 +46,15 @@ struct MapScreen: View {
             .modifier(
                 NearbySheetPresenter(
                     isPresented: Binding(
-                        get: { viewModel.isShowingDetail == false },
+                        get: { viewModel.navigationPath.isEmpty },
                         set: { _ in }
                     ),
                     detent: $sheetDetent,
                     sheet: sheet
                 )
             )
-            .navigationDestination(
-                isPresented: Binding(
-                    get: { viewModel.isShowingDetail },
-                    set: { viewModel.isShowingDetail = $0 }
-                )
-            ) {
-                if let detailSummary = viewModel.detailSummary {
+            .navigationDestination(for: MapViewModel.NavigationRoute.self) { route in
+                if let detailSummary = viewModel.detailSummary(for: route) {
                     BeachDetailScreen(summary: detailSummary, service: service)
                 }
             }
