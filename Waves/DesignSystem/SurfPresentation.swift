@@ -35,6 +35,24 @@ enum SurfFormat {
             : "\(Int(speed.rounded())) \(unit) \(direction)"
     }
 
+    static func nearbySheetSubtitle(count: Int) -> String {
+        let noun = count == 1 ? "spot" : "spots"
+        return "\(count) \(noun) · sorted by distance"
+    }
+
+    static func beachRowLocationLine(for summary: SurfSummary) -> String {
+        let locality = summary.beach.locality ?? "Nearby"
+        return "\(locality) · \(distance(summary.beach.distanceMeters))"
+    }
+
+    static func beachRowConditionsLine(for summary: SurfSummary) -> String {
+        [
+            waveRange(summary.waveHeightRange),
+            wind(summary.current.wind),
+            temperatureFahrenheit(fromCelsius: summary.current.seaSurfaceTemperatureCelsius),
+        ].joined(separator: " · ")
+    }
+
     static func compass(_ degrees: Double?) -> String {
         guard let degrees else { return "" }
         let points = [

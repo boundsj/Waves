@@ -36,6 +36,15 @@ struct WavesTests {
         #expect(SurfFormat.compass(315) == "NW")
     }
 
+    @Test func nearbySheetCopyMatchesDesignHandoff() {
+        let summary = FixtureSurfDataService.sampleSummaries[1]
+
+        #expect(SurfFormat.nearbySheetSubtitle(count: 1) == "1 spot · sorted by distance")
+        #expect(SurfFormat.nearbySheetSubtitle(count: 6) == "6 spots · sorted by distance")
+        #expect(SurfFormat.beachRowLocationLine(for: summary) == "Santa Cruz · 1.2 mi")
+        #expect(SurfFormat.beachRowConditionsLine(for: summary) == "4–6 ft · 6 mph NW · 59°")
+    }
+
     @Test func bundledDesignFontsAreAvailable() {
         for fontName in AppFontRegistry.bundledFontNames {
             #expect(Bundle.main.url(forResource: fontName, withExtension: "ttf") != nil)

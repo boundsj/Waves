@@ -9,58 +9,62 @@ struct BeachRow: View {
         HStack(spacing: 12) {
             scoreBadge
 
-            VStack(alignment: .leading, spacing: 5) {
-                HStack(spacing: 6) {
-                    Text(summary.beach.name)
-                        .font(.hanken(15, weight: .semibold))
-                        .foregroundStyle(WavesColor.ink)
-                        .lineLimit(1)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(summary.beach.name)
+                    .font(.hanken(16, weight: .semibold))
+                    .foregroundStyle(WavesColor.ink)
+                    .lineLimit(1)
 
-                    if isSelected {
-                        Circle()
-                            .fill(summary.score.tier.presentationColor)
-                            .frame(width: 6, height: 6)
-                    }
-                }
-
-                Text(subtitle)
-                    .font(.hanken(12, weight: .medium))
+                Text(SurfFormat.beachRowLocationLine(for: summary))
+                    .font(.hanken(13, weight: .medium))
                     .foregroundStyle(WavesColor.muted)
                     .lineLimit(1)
+
+                Text(SurfFormat.beachRowConditionsLine(for: summary))
+                    .font(.hanken(12.5, weight: .medium))
+                    .foregroundStyle(WavesColor.secondary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.82)
             }
 
             Spacer(minLength: 8)
 
-            VStack(alignment: .trailing, spacing: 5) {
-                Text(SurfFormat.waveRange(summary.waveHeightRange))
-                    .font(.bricolage(15, weight: .bold))
+            HStack(spacing: 8) {
+                Circle()
+                    .fill(weather.color)
+                    .frame(width: 8, height: 8)
+
+                Text(SurfFormat.temperatureFahrenheit(summary.current.airTemperatureFahrenheit))
+                    .font(.hanken(14, weight: .semibold))
                     .foregroundStyle(WavesColor.ink)
                     .lineLimit(1)
 
-                Text(weather.label)
-                    .font(.hanken(12, weight: .semibold))
-                    .foregroundStyle(WavesColor.muted)
-                    .lineLimit(1)
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(Color(hex: 0xC3D1D6))
             }
         }
-        .frame(minHeight: 62)
-        .contentShape(Rectangle())
-        .padding(.horizontal, 4)
-        .padding(.vertical, 8)
+        .frame(minHeight: 72)
+        .padding(.horizontal, 8)
+        .padding(.vertical, 12)
+        .background(isSelected ? WavesColor.chip : Color.clear)
+        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
 
     private var scoreBadge: some View {
-        Text("\(summary.score.value)")
-            .font(.bricolage(18, weight: .bold))
-            .foregroundStyle(summary.score.tier.presentationColor)
-            .frame(width: 48, height: 48)
-            .background(summary.score.tier.presentationTint)
-            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-    }
+        VStack(spacing: 1) {
+            Text("\(summary.score.value)")
+                .font(.bricolage(18, weight: .bold))
+                .monospacedDigit()
 
-    private var subtitle: String {
-        let locality = summary.beach.locality ?? "Nearby"
-        return "\(locality) · \(SurfFormat.distance(summary.beach.distanceMeters))"
+            Text(summary.score.tier.presentationLabel.uppercased())
+                .font(.hanken(9.5, weight: .bold))
+        }
+        .foregroundStyle(summary.score.tier.presentationColor)
+        .frame(width: 48, height: 48)
+        .background(summary.score.tier.presentationTint)
+        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
 
     private var weather: WeatherPresentation {

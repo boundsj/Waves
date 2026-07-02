@@ -29,29 +29,41 @@ struct NearbySheet: View {
     }
 
     private var header: some View {
-        HStack(alignment: .firstTextBaseline) {
-            VStack(alignment: .leading, spacing: 3) {
-                Text("Nearby beaches")
-                    .font(.bricolage(22, weight: .bold))
-                    .foregroundStyle(WavesColor.ink)
+        VStack(spacing: 14) {
+            Capsule()
+                .fill(Color(hex: 0xD5DEE2))
+                .frame(width: 40, height: 5)
 
-                Text(headerSubtitle)
-                    .font(.hanken(12, weight: .semibold))
-                    .foregroundStyle(WavesColor.muted)
-            }
+            HStack(alignment: .firstTextBaseline) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("Nearby beaches")
+                        .font(.bricolage(22, weight: .bold))
+                        .foregroundStyle(WavesColor.ink)
 
-            Spacer()
+                    Text(headerSubtitle)
+                        .font(.hanken(12, weight: .semibold))
+                        .foregroundStyle(WavesColor.muted)
+                }
 
-            Text("\(summaries.count)")
-                .font(.bricolage(17, weight: .bold))
-                .foregroundStyle(WavesColor.ocean2)
-                .padding(.horizontal, 12)
+                Spacer(minLength: 12)
+
+                HStack(spacing: 5) {
+                    Image(systemName: "mappin")
+                        .font(.system(size: 11, weight: .semibold))
+                    Text(localityName)
+                        .font(.hanken(12, weight: .semibold))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                }
+                .foregroundStyle(WavesColor.secondary)
+                .padding(.horizontal, 10)
                 .padding(.vertical, 7)
                 .background(WavesColor.chip)
                 .clipShape(Capsule())
+            }
         }
         .padding(.horizontal, 20)
-        .padding(.top, 18)
+        .padding(.top, 10)
         .padding(.bottom, 14)
     }
 
@@ -156,7 +168,7 @@ struct NearbySheet: View {
         case .empty:
             localityName
         case .loaded:
-            "\(localityName) surf snapshot"
+            SurfFormat.nearbySheetSubtitle(count: summaries.count)
         }
     }
 }

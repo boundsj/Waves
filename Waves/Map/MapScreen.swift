@@ -209,7 +209,7 @@ private struct NearbySheetPresenter<Sheet: View>: ViewModifier {
             .sheet(isPresented: $isPresented) {
                 sheet
                     .presentationDetents([.fraction(0.22), .fraction(0.5), .large], selection: $detent)
-                    .presentationDragIndicator(.visible)
+                    .presentationDragIndicator(.hidden)
                     .presentationBackgroundInteraction(.enabled(upThrough: .large))
                     .interactiveDismissDisabled()
             }
