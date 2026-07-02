@@ -23,19 +23,24 @@ struct WavesApp: App {
     }
 }
 
-private struct AppRuntimeConfiguration {
+struct AppRuntimeConfiguration {
     let service: any SurfDataServing
     let locationProvider: AppLocationProvider
 
     static var current: AppRuntimeConfiguration {
         let processInfo = ProcessInfo.processInfo
-        let arguments = Set(processInfo.arguments)
-        let environment = processInfo.environment
+        return make(arguments: processInfo.arguments, environment: processInfo.environment)
+    }
+
+    static func make(
+        arguments rawArguments: [String],
+        environment: [String: String]
+    ) -> AppRuntimeConfiguration {
+        let arguments = Set(rawArguments)
         let useFixtureData = arguments.contains("--use-fixture-surf-data")
             || environment["WAVES_USE_FIXTURE_SURF_DATA"] == "1"
         let useSantaCruzLocation = arguments.contains("--use-santa-cruz-location")
             || environment["WAVES_USE_SANTA_CRUZ_LOCATION"] == "1"
-            || useFixtureData
 
         return AppRuntimeConfiguration(
             service: useFixtureData ? FixtureSurfDataService() : SurfDataService(),

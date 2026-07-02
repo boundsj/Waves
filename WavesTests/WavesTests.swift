@@ -51,6 +51,25 @@ struct WavesTests {
         }
     }
 
+    @Test func appBundleDeclaresLaunchAndLocationPermissionMetadata() {
+        #expect(Bundle.main.object(forInfoDictionaryKey: "UILaunchScreen") != nil)
+        #expect(Bundle.main.object(forInfoDictionaryKey: "NSLocationWhenInUseUsageDescription") as? String != nil)
+    }
+
+    @Test func fixtureSurfDataDoesNotImplicitlyForceSantaCruzLocation() {
+        let fixtureOnly = AppRuntimeConfiguration.make(
+            arguments: ["Waves", "--use-fixture-surf-data"],
+            environment: [:]
+        )
+        let fixtureAndLocation = AppRuntimeConfiguration.make(
+            arguments: ["Waves", "--use-fixture-surf-data", "--use-santa-cruz-location"],
+            environment: [:]
+        )
+
+        #expect(fixtureOnly.locationProvider.searchCoordinate == nil)
+        #expect(fixtureAndLocation.locationProvider.searchCoordinate == AppLocationProvider.santaCruzFallback)
+    }
+
     @Test func optionalFormattersUseEmDashFallbacks() {
         #expect(SurfFormat.distance(nil) == "—")
         #expect(SurfFormat.temperatureFahrenheit(fromCelsius: nil) == "—")
