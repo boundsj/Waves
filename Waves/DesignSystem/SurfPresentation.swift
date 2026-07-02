@@ -103,7 +103,7 @@ struct WeatherPresentation: Equatable {
             symbolName = "cloud.bolt.fill"
             color = WavesColor.overcast
         default:
-            label = "Weather"
+            label = SurfFormat.fallback
             symbolName = "cloud.fill"
             color = WavesColor.overcast
         }

@@ -52,8 +52,10 @@ struct BeachDetailScreen: View {
 
     private var heroHeader: some View {
         let summary = viewModel.summary
-        let weather = WeatherPresentation(code: summary.current.weatherCode)
-        let uv = UVPresentation(index: summary.current.uvIndex)
+        let current = viewModel.report?.current ?? summary.current
+        let score = viewModel.report?.score ?? summary.score
+        let weather = WeatherPresentation(code: current.weatherCode)
+        let uv = UVPresentation(index: current.uvIndex)
 
         return ZStack {
             LinearGradient(
@@ -101,15 +103,17 @@ struct BeachDetailScreen: View {
                             .lineLimit(2)
                             .fixedSize(horizontal: false, vertical: true)
 
-                        Text("\(summary.beach.locality ?? "Nearby") · \(SurfFormat.distance(summary.beach.distanceMeters)) away")
-                            .font(.hanken(14.5, weight: .medium))
-                            .foregroundStyle(.white.opacity(0.82))
-                            .lineLimit(1)
+                        if let metadata = heroMetadata(for: summary) {
+                            Text(metadata)
+                                .font(.hanken(14.5, weight: .medium))
+                                .foregroundStyle(.white.opacity(0.82))
+                                .lineLimit(1)
+                        }
                     }
 
                     Spacer(minLength: 8)
 
-                    ScoreRing(score: summary.score)
+                    ScoreRing(score: score)
                 }
                 .padding(.horizontal, 20)
                 .padding(.bottom, 22)
@@ -118,16 +122,19 @@ struct BeachDetailScreen: View {
         .frame(height: 342)
     }
 
+    private func heroMetadata(for summary: SurfSummary) -> String? {
+        guard let locality = summary.beach.locality else { return nil }
+        return "\(locality) · \(SurfFormat.distance(summary.beach.distanceMeters)) away"
+    }
+
     @ViewBuilder
     private func loadedContent(_ report: SurfReport) -> some View {
-        let summary = viewModel.summary
-
         VStack(spacing: 13) {
             BlurbCard(score: report.score)
-            StatTileRow(summary: summary, report: report)
-            SurfRatingCard(summary: summary, report: report)
+            StatTileRow(report: report)
+            SurfRatingCard(report: report)
             TideCard(tide: report.tide)
-            WaveForecastCard(hourly: report.hourly, tier: report.score.tier)
+            WaveForecastCard(hourly: report.hourly)
             AttributionFooter(attribution: report.attribution)
         }
         .padding(.horizontal, 16)
@@ -171,7 +178,7 @@ private struct BlurbCard: View {
     private var blurb: String {
         switch score.tier {
         case .epic:
-            "Firing - clean, powerful sets. Get out there."
+            "Firing — clean, powerful sets. Get out there."
         case .good:
             "Fun, punchy lines with enough shape for a good session."
         case .fair:
@@ -183,13 +190,12 @@ private struct BlurbCard: View {
 }
 
 private struct StatTileRow: View {
-    let summary: SurfSummary
     let report: SurfReport
 
     var body: some View {
         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 9), count: 4), spacing: 9) {
-            StatTile(systemName: "water.waves", value: SurfFormat.waveRange(summary.waveHeightRange), label: "Wave")
-            StatTile(systemName: "wind", value: windSpeed, label: "Wind \(SurfFormat.compass(report.current.wind?.directionDegrees))")
+            StatTile(systemName: "water.waves", value: SurfFormat.waveRange(report.waveHeightRange), label: "Wave")
+            StatTile(systemName: "wind", value: windSpeed, label: windLabel)
             StatTile(systemName: "drop", value: SurfFormat.temperatureFahrenheit(fromCelsius: report.current.seaSurfaceTemperatureCelsius), label: "Water")
             StatTile(systemName: "thermometer.medium", value: SurfFormat.temperatureFahrenheit(report.current.airTemperatureFahrenheit), label: "Air")
         }
@@ -198,6 +204,11 @@ private struct StatTileRow: View {
     private var windSpeed: String {
         guard let speed = report.current.wind?.speed else { return SurfFormat.fallback }
         return "\(Int(speed.rounded())) mph"
+    }
+
+    private var windLabel: String {
+        let direction = SurfFormat.compass(report.current.wind?.directionDegrees)
+        return direction.isEmpty ? "Wind" : "Wind \(direction)"
     }
 }
 
@@ -232,7 +243,6 @@ private struct StatTile: View {
 }
 
 private struct SurfRatingCard: View {
-    let summary: SurfSummary
     let report: SurfReport
 
     var body: some View {
@@ -282,7 +292,7 @@ private struct SurfRatingCard: View {
 
     private var bestWindow: String {
         guard let window = report.bestWindow else { return SurfFormat.fallback }
-        return "\(TimeFormat.shortTime.string(from: window.start))-\(TimeFormat.shortTime.string(from: window.end))"
+        return TimeFormat.bestWindow(window)
     }
 }
 
@@ -453,7 +463,6 @@ private struct TideCurveView: View {
 
 private struct WaveForecastCard: View {
     let hourly: [SurfConditions]
-    let tier: SurfScoreTier
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -476,11 +485,28 @@ private struct WaveForecastCard: View {
 
     private var sampledHours: [SurfConditions] {
         guard hourly.count > 6 else { return hourly }
-        return stride(from: 0, to: hourly.count, by: max(hourly.count / 6, 1)).prefix(6).map { hourly[$0] }
+        let targetHours = [6, 9, 12, 15, 18, 21]
+        var usedTimes = Set<Date>()
+
+        let samples = targetHours.compactMap { targetHour -> SurfConditions? in
+            guard let condition = hourly.min(by: {
+                hourDistance(from: $0.time, to: targetHour) < hourDistance(from: $1.time, to: targetHour)
+            }) else { return nil }
+            guard usedTimes.insert(condition.time).inserted else { return nil }
+            return condition
+        }
+
+        return samples.count >= 3
+            ? samples
+            : stride(from: 0, to: hourly.count, by: max(hourly.count / 6, 1)).prefix(6).map { hourly[$0] }
     }
 
     private var maxWaveHeight: Double {
-        max(sampledHours.compactMap(\.wave?.heightFeet).max() ?? 1, 1)
+        max(sampledHours.compactMap(\.wave?.heightFeet).max() ?? 1, 7)
+    }
+
+    private func hourDistance(from date: Date, to targetHour: Int) -> Int {
+        abs(Calendar.current.component(.hour, from: date) - targetHour)
     }
 }
 
@@ -492,7 +518,7 @@ private struct ForecastBar: View {
         let height = condition.wave?.heightFeet ?? 0
 
         VStack(spacing: 5) {
-            Text("\(Int(height.rounded()))'")
+            Text("\(Int(height.rounded()))′")
                 .font(.bricolage(12, weight: .bold))
                 .foregroundStyle(WavesColor.ink)
                 .monospacedDigit()
@@ -626,6 +652,7 @@ private struct WaveBand: View {
 private enum TimeFormat {
     static let shortTime: DateFormatter = {
         let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.dateFormat = "ha"
         formatter.amSymbol = "a"
         formatter.pmSymbol = "p"
@@ -634,6 +661,7 @@ private enum TimeFormat {
 
     static let tideTime: DateFormatter = {
         let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.dateFormat = "h:mma"
         formatter.amSymbol = "a"
         formatter.pmSymbol = "p"
@@ -642,11 +670,42 @@ private enum TimeFormat {
 
     static let forecastTime: DateFormatter = {
         let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.dateFormat = "ha"
         formatter.amSymbol = "a"
         formatter.pmSymbol = "p"
         return formatter
     }()
+
+    static func bestWindow(_ window: SurfBestWindow) -> String {
+        let calendar = Calendar.current
+        let startHour = calendar.component(.hour, from: window.start)
+        let endHour = calendar.component(.hour, from: window.end)
+        let startPeriod = startHour < 12 ? "AM" : "PM"
+        let endPeriod = endHour < 12 ? "AM" : "PM"
+        let start = displayHour(startHour)
+        let end = displayHour(endHour)
+
+        if startPeriod == endPeriod {
+            return "\(start)–\(end) \(endPeriod)"
+        }
+        return "\(start) \(startPeriod)–\(end) \(endPeriod)"
+    }
+
+    private static func displayHour(_ hour: Int) -> Int {
+        let display = hour % 12
+        return display == 0 ? 12 : display
+    }
+}
+
+private extension SurfReport {
+    var waveHeightRange: WaveHeightRange? {
+        let heights = hourly.compactMap(\.wave?.heightFeet)
+        guard let min = heights.min(), let max = heights.max() else {
+            return nil
+        }
+        return WaveHeightRange(minFeet: min, maxFeet: max)
+    }
 }
 
 private extension TideTrend {
